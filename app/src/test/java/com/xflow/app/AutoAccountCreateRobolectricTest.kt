@@ -220,11 +220,14 @@ class AutoAccountCreateRobolectricTest {
   }
 
   @Test
-  fun `client manager zap shortcut opens auto account create and validates workflow errors`() {
+  fun `drawer auto create hub routes to single and bulk modes and validates workflow errors`() {
     val (prefs, userFile) = createTempUserPreferences("zap_flow")
     val (repo, clientFile) = createTempClientRepository("zap_flow")
     val (pwStore, pwFile, _) = createTempPasswordStore("zap_flow")
     try {
+      runBlocking {
+        repo.addClient("Existing Client", "@existing_handle", "taken@example.com")
+      }
       val viewModel =
         XFlowViewModel(
           userPreferences = prefs,
@@ -234,42 +237,56 @@ class AutoAccountCreateRobolectricTest {
       composeTestRule.setContent { XFlowTheme { XFlowApp(viewModel = viewModel) } }
       composeTestRule.waitForIdle()
 
-      // Drawer -> Client Account Manager -> Zap Shortcut
+      // Drawer -> separate Auto Account Create menu item -> Hub screen
       composeTestRule.onNodeWithTag("header_profile_button").performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("drawer_client_manager_item").performScrollTo().performClick()
+      composeTestRule.onNodeWithTag("drawer_auto_create_item").performScrollTo().performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("client_manager_auto_create_button").assertIsDisplayed().performClick()
+
+      composeTestRule.onNodeWithTag("auto_create_hub_screen").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("auto_create_mode_single_card").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("auto_create_mode_bulk_card").performScrollTo().assertIsDisplayed()
+
+      // Navigate into Bulk Create Screen and confirm inline dashboard
+      composeTestRule.onNodeWithTag("auto_create_mode_bulk_card").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("bulk_create_screen").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("bulk_create_dashboard_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("bulk_create_back_button").performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("auto_create_hub_screen").assertIsDisplayed()
+
+      // Navigate into Single Create Screen
+      composeTestRule.onNodeWithTag("auto_create_mode_single_card").performScrollTo().performClick()
       composeTestRule.waitForIdle()
 
       composeTestRule.onNodeWithTag("auto_create_screen").assertIsDisplayed()
-      composeTestRule.onNodeWithTag("auto_create_password_status_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("auto_create_password_status_card").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("central_otp_card").performScrollTo().assertIsDisplayed()
 
-      // 1. Start without default password -> shows DefaultPasswordMissing error
-      composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
+      val initialPw = viewModel.accountCreationController.state.value.generatedPassword
+      val daySuffix = viewModel.accountCreationController.state.value.passwordDaySuffix
+      assertTrue("Generated password should end with -$daySuffix: $initialPw", initialPw.endsWith("-$daySuffix"))
+
+      // Regenerate password requires confirmation dialog
+      composeTestRule.onNodeWithTag("single_password_regen_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
-      assertEquals(
-        AccountCreationError.DefaultPasswordMissing,
-        viewModel.accountCreationController.state.value.error,
-      )
-      composeTestRule.onNodeWithTag("auto_create_error_banner").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("single_password_regen_confirm_button").performClick()
+      composeTestRule.waitForIdle()
+      val regeneratedPw = viewModel.accountCreationController.state.value.generatedPassword
+      assertTrue(regeneratedPw.endsWith("-$daySuffix"))
+      assertTrue(regeneratedPw != initialPw)
 
-      // 2. Use Password Edit Shortcut to set Default Password
-      composeTestRule.onNodeWithTag("auto_create_password_edit_button").performScrollTo().performClick()
-      waitForCondition { viewModel.uiState.value.isDefaultPasswordDialogOpen }
-      composeTestRule.onNodeWithTag("default_password_input").performTextInput("AutoPass!2026")
-      composeTestRule.onNodeWithTag("default_password_save_button").performClick()
-      waitForCondition { viewModel.uiState.value.defaultPasswordStatus.isConfigured }
-
-      // 3. Start with empty email -> EmailEmpty error
+      // 1. Start with empty email -> EmailEmpty error
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       assertEquals(
         AccountCreationError.EmailEmpty,
         viewModel.accountCreationController.state.value.error,
       )
+      composeTestRule.onNodeWithTag("auto_create_error_banner").performScrollTo().assertIsDisplayed()
 
-      // 4. Start with invalid email -> EmailInvalid error
+      // 2. Start with invalid email -> EmailInvalid error
       composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextInput("bad-email")
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
@@ -278,7 +295,16 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 5. Submit empty OTP -> OtpEmpty error
+      // 3. Start with duplicate email already in Client Account Manager -> DuplicateEmail error
+      composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextReplacement("taken@example.com")
+      composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(
+        AccountCreationError.DuplicateEmail,
+        viewModel.accountCreationController.state.value.error,
+      )
+
+      // 4. Submit empty OTP -> OtpEmpty error
       composeTestRule.onNodeWithTag("auto_create_verify_otp_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       assertEquals(
@@ -286,7 +312,7 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 6. Submit invalid OTP -> OtpInvalid error
+      // 5. Submit invalid OTP -> OtpInvalid error
       composeTestRule.onNodeWithTag("auto_create_otp_input").performScrollTo().performTextInput("1!")
       composeTestRule.onNodeWithTag("auto_create_verify_otp_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
@@ -295,7 +321,7 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 7. Open Live Verification banner & close cleanly back to Auto Account Create
+      // 6. Open Live Verification banner & close cleanly back to Single Create
       composeTestRule.onNodeWithTag("auto_create_open_webview_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("live_verification_banner").assertIsDisplayed()
@@ -303,10 +329,10 @@ class AutoAccountCreateRobolectricTest {
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("auto_create_screen").assertIsDisplayed()
 
-      // Back from Auto Account Create returns to Client Account Manager
+      // Back from Single Create returns to Hub
       composeTestRule.onNodeWithTag("auto_create_back_button").performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("client_manager_screen").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("auto_create_hub_screen").assertIsDisplayed()
       assertEquals(AccountCreationStage.ERROR, viewModel.accountCreationController.state.value.stage)
     } finally {
       userFile.delete()

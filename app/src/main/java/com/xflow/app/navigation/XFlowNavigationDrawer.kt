@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -93,6 +94,7 @@ fun XFlowNavigationDrawerOverlay(
   onOpenProfile: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenClientManager: () -> Unit,
+  onOpenAutoAccountCreate: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   BackHandler(enabled = isOpen) {
@@ -135,6 +137,7 @@ fun XFlowNavigationDrawerOverlay(
         onOpenProfile = onOpenProfile,
         onOpenSettings = onOpenSettings,
         onOpenClientManager = onOpenClientManager,
+        onOpenAutoAccountCreate = onOpenAutoAccountCreate,
       )
     }
   }
@@ -151,6 +154,7 @@ private fun NavigationDrawerContent(
   onOpenProfile: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenClientManager: () -> Unit,
+  onOpenAutoAccountCreate: () -> Unit,
 ) {
   val normalizedUsername = UsernameNormalizer.normalize(username)
   val hasUsername = normalizedUsername.isNotEmpty()
@@ -450,6 +454,16 @@ private fun NavigationDrawerContent(
         subtitle = stringResource(R.string.drawer_client_manager_subtitle, clientCount),
         onClick = onOpenClientManager,
         testTag = "drawer_client_manager_item",
+      )
+
+      // Section 5: Auto Account Create (Separate screen with Single + Bulk modes)
+      DrawerMenuItem(
+        icon = Icons.Filled.Bolt,
+        iconTint = AccentBlue,
+        title = stringResource(R.string.drawer_auto_create),
+        subtitle = stringResource(R.string.drawer_auto_create_subtitle),
+        onClick = onOpenAutoAccountCreate,
+        testTag = "drawer_auto_create_item",
       )
 
       Spacer(modifier = Modifier.height(8.dp))

@@ -45,17 +45,35 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xflow.app.data.AutoCreateMode
+import com.xflow.app.data.BulkClientRepository
+import com.xflow.app.data.BulkOverlayRoute
 import com.xflow.app.data.ClientAccountRepository
 import com.xflow.app.data.DefaultPasswordStore
+import com.xflow.app.data.ExportMode
+import com.xflow.app.data.SetupCompletionStatus
 import com.xflow.app.data.UserPreferences
+import com.xflow.app.data.XFlowBulkDatabase
 import com.xflow.app.navigation.XFlowBottomNavigation
 import com.xflow.app.navigation.XFlowNavigationDrawerOverlay
 import com.xflow.app.navigation.XFlowTopHeader
+import com.xflow.app.screens.AutoAccountCreateHubScreen
 import com.xflow.app.screens.AutoAccountCreateScreen
+import com.xflow.app.screens.BulkCreateScreen
+import com.xflow.app.screens.BulkDashboardScreen
+import com.xflow.app.screens.BulkImportScreen
+import com.xflow.app.screens.BulkOtpVerificationScreen
+import com.xflow.app.screens.BulkQueueScreen
 import com.xflow.app.screens.ClientAccountManagerScreen
+import com.xflow.app.screens.ClientDetailsScreen
 import com.xflow.app.screens.ClientEditorScreen
+import com.xflow.app.screens.ClientProfileSetupScreen
+import com.xflow.app.screens.ClientTwoFactorSetupScreen
 import com.xflow.app.screens.DefaultPasswordDialog
+import com.xflow.app.screens.ExportPreviewScreen
 import com.xflow.app.screens.HomeScreen
+import com.xflow.app.screens.ImportPreviewScreen
+import com.xflow.app.screens.PasswordGeneratorScreen
 import com.xflow.app.screens.ProfileScreen
 import com.xflow.app.screens.SettingsScreen
 import com.xflow.app.screens.TwoFactorScreen
@@ -75,6 +93,7 @@ import com.xflow.app.webview.openInExternalBrowser
 open class MainActivity : ComponentActivity() {
 
   private val viewModel: XFlowViewModel by viewModels {
+    val db = XFlowBulkDatabase.getInstance(applicationContext)
     XFlowViewModel.Factory(
       userPreferences = UserPreferences.create(applicationContext),
       clientAccountRepository =
@@ -82,6 +101,11 @@ open class MainActivity : ComponentActivity() {
           XWebViewProcessManager.scheduleOrDeleteSlotData(applicationContext, slot)
         },
       defaultPasswordStore = DefaultPasswordStore.create(applicationContext),
+      bulkClientRepository =
+        BulkClientRepository(
+          queueDao = db.bulkQueueDao(),
+          metaDao = db.clientMetaDao(),
+        ),
     )
   }
 
@@ -110,6 +134,8 @@ open class MainActivity : ComponentActivity() {
 fun XFlowApp(viewModel: XFlowViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val autoCreateState by viewModel.accountCreationController.state.collectAsStateWithLifecycle()
+  val bulkState by viewModel.bulkWorkspace.state.collectAsStateWithLifecycle()
+  val bulkAutoState by viewModel.bulkQueueController.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val activity = context as? Activity
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -130,8 +156,10 @@ fun XFlowApp(viewModel: XFlowViewModel) {
 
   val shouldInterceptBack =
     uiState.isDefaultPasswordDialogOpen ||
+      bulkAutoState.isLiveVerificationOpen ||
       autoCreateState.isLiveWebViewSheetOpen ||
       uiState.isClientEditorOpen ||
+      bulkState.route != BulkOverlayRoute.NONE ||
       uiState.isAutoAccountCreateOpen ||
       uiState.isClientManagerOpen ||
       uiState.isSettingsOpen ||
@@ -184,6 +212,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       onOpenProfile = { viewModel.onDrawerOpenProfile() },
       onOpenSettings = { viewModel.openSettings() },
       onOpenClientManager = { viewModel.openClientManager() },
+      onOpenAutoAccountCreate = { viewModel.openAutoAccountCreate() },
     )
 
     AnimatedVisibility(
@@ -209,7 +238,8 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       visible =
         uiState.isClientManagerOpen &&
           !uiState.isClientEditorOpen &&
-          !uiState.isAutoAccountCreateOpen,
+          !uiState.isAutoAccountCreateOpen &&
+          bulkState.route == BulkOverlayRoute.NONE,
       enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(220)) + fadeIn(tween(180)),
       exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
       modifier = Modifier.fillMaxSize(),
@@ -217,46 +247,264 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       ClientAccountManagerScreen(
         clients = uiState.clients,
         activeClientId = uiState.activeClientId,
+        clientMetaMap = bulkState.clientMetaMap,
+        queueCount = bulkState.queueItems.size,
+        searchQuery = bulkState.searchQuery,
+        selectedFilter = bulkState.selectedFilter,
+        onSearchQueryChange = { viewModel.bulkWorkspace.updateSearchQuery(it) },
+        onFilterChange = { viewModel.bulkWorkspace.updateFilter(it) },
         onBack = { viewModel.closeClientManager() },
         onAddClient = { viewModel.openAddClient() },
         onOpenAutoAccountCreate = { viewModel.openAutoAccountCreate() },
+        onOpenBulkImport = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_IMPORT) },
+        onOpenBulkQueue = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_QUEUE) },
+        onOpenBulkDashboard = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_DASHBOARD) },
+        onOpenExportAll = {
+          viewModel.bulkWorkspace.openExportPreview(ExportMode.ALL_COMPLETED, targetIds = null)
+        },
+        onOpenExportSelected = { selectedIds ->
+          viewModel.bulkWorkspace.openExportPreview(ExportMode.SELECTED, targetIds = selectedIds)
+        },
         onSwitchToPrimarySession = { viewModel.switchToPrimarySession(context, activity) },
         onSwitchClient = { client -> viewModel.switchClient(client, context, activity) },
+        onOpenProfileSetup = { client -> viewModel.bulkWorkspace.openProfileSetup(client) },
+        onOpenTwoFaSetup = { client -> viewModel.bulkWorkspace.openTwoFaSetup(client) },
+        onViewClientDetails = { client -> viewModel.bulkWorkspace.openClientDetails(client) },
+        onExportSingleClient = { client ->
+          viewModel.bulkWorkspace.openExportPreview(ExportMode.SINGLE, targetIds = setOf(client.id))
+        },
         onEditClient = { client -> viewModel.openEditClient(client) },
         onRemoveClient = { client -> viewModel.removeClient(client, context, activity) },
       )
     }
 
+    // Bulk Client Creation & Management Screens
     AnimatedVisibility(
-      visible = uiState.isAutoAccountCreateOpen && !autoCreateState.isLiveWebViewSheetOpen,
+      visible =
+        bulkState.route != BulkOverlayRoute.NONE &&
+          !bulkAutoState.isLiveVerificationOpen &&
+          !uiState.isClientEditorOpen,
       enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(220)) + fadeIn(tween(180)),
       exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
       modifier = Modifier.fillMaxSize(),
     ) {
-      AutoAccountCreateScreen(
-        state = autoCreateState,
-        defaultPasswordStatus = uiState.defaultPasswordStatus,
-        onBack = { viewModel.closeAutoAccountCreate() },
-        onEditDefaultPassword = { viewModel.openDefaultPasswordDialog() },
-        onEmailChange = { viewModel.accountCreationController.onEmailChanged(it) },
-        onOtpChange = { viewModel.accountCreationController.onOtpChanged(it) },
-        onDisplayNameChange = { viewModel.accountCreationController.onDisplayNameChanged(it) },
-        onUsernameChange = { viewModel.accountCreationController.onUsernameChanged(it) },
-        onRegenerateProfile = { viewModel.accountCreationController.regenerateProfileDraft() },
-        onStartCreation = { viewModel.accountCreationController.startAccountCreation(context) },
-        onVerifyOtp = { viewModel.accountCreationController.submitOtpVerification(context) },
-        onApplyPasswordAndContinue = {
-          viewModel.accountCreationController.applyDefaultPasswordAndContinue(context)
-        },
-        onCheckOrResume = { viewModel.accountCreationController.checkOrResumeCurrentStep(context) },
-        onOpenLiveWebView = { viewModel.accountCreationController.openLiveWebViewSheet() },
-        onAddToClientManager = { viewModel.openClientEditorFromAutoCreate() },
-        onResetFlow = { viewModel.accountCreationController.resetFlow() },
-      )
+      val focusedClient = uiState.clients.firstOrNull { it.id == bulkState.focusedClientId }
+      val focusedMeta = focusedClient?.let { bulkState.clientMetaMap[it.id] }
+      when (bulkState.route) {
+        BulkOverlayRoute.BULK_IMPORT ->
+          BulkImportScreen(
+            importError = bulkState.importError,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onFilePicked = { uri, ctx -> viewModel.bulkWorkspace.importFromDocument(uri, ctx) },
+            onPasteSubmitted = { text -> viewModel.bulkWorkspace.importFromPastedText(text, context) },
+          )
+        BulkOverlayRoute.IMPORT_PREVIEW ->
+          ImportPreviewScreen(
+            fileName = bulkState.importFileName,
+            rows = bulkState.importRows,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onToggleRow = { rowNum -> viewModel.bulkWorkspace.toggleImportRow(rowNum) },
+            onRemoveRow = { rowNum -> viewModel.bulkWorkspace.removeImportRow(rowNum) },
+            onProceedToPasswords = { viewModel.bulkWorkspace.generatePasswordDraftsForSelectedRows() },
+          )
+        BulkOverlayRoute.PASSWORD_GENERATOR ->
+          PasswordGeneratorScreen(
+            drafts = bulkState.passwordDrafts,
+            daySuffix = bulkState.generationDaySuffix,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onRegenerateOne = { id -> viewModel.bulkWorkspace.regenerateSingleDraftPassword(id) },
+            onRegenerateAll = { viewModel.bulkWorkspace.regenerateAllDraftPasswords() },
+            onEnqueueAll = { viewModel.bulkWorkspace.enqueuePasswordDrafts(context) },
+          )
+        BulkOverlayRoute.BULK_QUEUE ->
+          BulkQueueScreen(
+            items = bulkState.queueItems,
+            automationState = bulkAutoState,
+            revealedPasswords = bulkState.revealedQueuePasswords,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onOpenDashboard = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_DASHBOARD) },
+            onOpenImport = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_IMPORT) },
+            onStartNext = { viewModel.bulkQueueController.startOrNext(context) },
+            onPause = { viewModel.bulkQueueController.pauseQueue() },
+            onResume = { viewModel.bulkQueueController.resumeQueue(context) },
+            onClearDone = { viewModel.bulkWorkspace.clearFinishedQueueItems() },
+            onToggleRevealPassword = { id -> viewModel.bulkWorkspace.toggleRevealQueuePassword(id) },
+            onEnterOtp = { item -> viewModel.bulkQueueController.openOtpForItem(item) },
+            onRetryItem = { item -> viewModel.bulkQueueController.retryItem(item, context) },
+            onCancelItem = { item -> viewModel.bulkQueueController.cancelItem(item.id) },
+            onOpenClient = { item ->
+              val client = uiState.clients.firstOrNull { it.id == item.linkedClientId }
+              if (client != null) {
+                viewModel.bulkWorkspace.clearRoute()
+                viewModel.switchClient(client, context, activity)
+              }
+            },
+            onViewDetails = { item ->
+              val client = uiState.clients.firstOrNull { it.id == item.linkedClientId }
+              if (client != null) viewModel.bulkWorkspace.openClientDetails(client)
+            },
+            onOpenLiveVerification = { viewModel.bulkQueueController.openLiveVerification() },
+          )
+        BulkOverlayRoute.OTP_VERIFICATION ->
+          BulkOtpVerificationScreen(
+            state = bulkAutoState,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onOtpChanged = { viewModel.bulkQueueController.onOtpInputChanged(it) },
+            onVerifyOtp = { id -> viewModel.bulkQueueController.submitOtpForActiveClient(context, id) },
+            onResendOtp = { viewModel.bulkQueueController.resendOtpForActiveClient(context) },
+            onOpenLiveVerification = { viewModel.bulkQueueController.openLiveVerification() },
+            onCheckCompletion = { viewModel.bulkQueueController.checkAndFinalizeActiveClient(context) },
+          )
+        BulkOverlayRoute.BULK_DASHBOARD ->
+          BulkDashboardScreen(
+            stats = bulkState.dashboardStats,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onOpenQueue = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_QUEUE) },
+            onOpenImport = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_IMPORT) },
+            onOpenExportAll = {
+              viewModel.bulkWorkspace.openExportPreview(ExportMode.ALL_COMPLETED, targetIds = null)
+            },
+          )
+        BulkOverlayRoute.CLIENT_DETAILS ->
+          if (focusedClient != null) {
+            ClientDetailsScreen(
+              client = focusedClient,
+              meta = focusedMeta,
+              decryptedPassword = bulkState.focusedClientDecryptedPassword,
+              onBack = { viewModel.bulkWorkspace.handleBack() },
+              onOpenAccount = {
+                viewModel.bulkWorkspace.clearRoute()
+                viewModel.switchClient(focusedClient, context, activity)
+              },
+              onOpenProfileSetup = { viewModel.bulkWorkspace.openProfileSetup(focusedClient) },
+              onOpenTwoFaSetup = { viewModel.bulkWorkspace.openTwoFaSetup(focusedClient) },
+              onEditClient = { viewModel.openEditClient(focusedClient) },
+              onExportSingle = {
+                viewModel.bulkWorkspace.openExportPreview(ExportMode.SINGLE, targetIds = setOf(focusedClient.id))
+              },
+              onRegeneratePassword = { viewModel.bulkWorkspace.regenerateClientPassword(focusedClient) },
+              onRemoveClient = {
+                viewModel.bulkWorkspace.clearRoute()
+                viewModel.removeClient(focusedClient, context, activity)
+              },
+            )
+          }
+        BulkOverlayRoute.PROFILE_SETUP ->
+          if (focusedClient != null) {
+            ClientProfileSetupScreen(
+              client = focusedClient,
+              meta = focusedMeta,
+              onBack = { viewModel.bulkWorkspace.handleBack() },
+              onSaveProfile = { name, handle, bio, photoUri, done ->
+                viewModel.saveClientProfileUpdates(focusedClient, name, handle, bio, photoUri, done)
+              },
+              onOpenXProfileSettings = {
+                viewModel.bulkWorkspace.clearRoute()
+                viewModel.switchClient(focusedClient, context, activity)
+              },
+            )
+          }
+        BulkOverlayRoute.TWO_FA_SETUP ->
+          if (focusedClient != null) {
+            ClientTwoFactorSetupScreen(
+              client = focusedClient,
+              initialSecret = bulkState.focusedClientDecryptedTotp,
+              isTwoFaComplete = focusedMeta?.twoFactorSetupStatus == SetupCompletionStatus.COMPLETE,
+              onBack = { viewModel.bulkWorkspace.handleBack() },
+              onSaveTotp = { secret, done -> viewModel.bulkWorkspace.saveClientTotpSetup(focusedClient, secret, done) },
+              onClearTotp = { viewModel.bulkWorkspace.clearClientTotp(focusedClient) },
+              onOpenXTwoFaSettings = {
+                viewModel.bulkWorkspace.clearRoute()
+                viewModel.switchClient(focusedClient, context, activity)
+                viewModel.onTabSelected(XFlowTab.TWO_FACTOR)
+              },
+            )
+          }
+        BulkOverlayRoute.EXPORT_PREVIEW ->
+          ExportPreviewScreen(
+            mode = bulkState.exportMode,
+            rows = bulkState.exportRows,
+            selectedFormat = bulkState.exportFormat,
+            lastExportPath = bulkState.lastExportPath,
+            exportError = bulkState.exportError,
+            onBack = { viewModel.bulkWorkspace.handleBack() },
+            onSelectFormat = { fmt -> viewModel.bulkWorkspace.selectExportFormat(fmt) },
+            onPerformExport = { uri, fmt, ctx -> viewModel.bulkWorkspace.performExport(uri, fmt, ctx) },
+          )
+        BulkOverlayRoute.NONE -> Unit
+      }
     }
 
     AnimatedVisibility(
-      visible = uiState.isAutoAccountCreateOpen && autoCreateState.isLiveWebViewSheetOpen,
+      visible =
+        uiState.isAutoAccountCreateOpen &&
+          !autoCreateState.isLiveWebViewSheetOpen &&
+          !bulkAutoState.isLiveVerificationOpen &&
+          bulkState.route == BulkOverlayRoute.NONE,
+      enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(220)) + fadeIn(tween(180)),
+      exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      when (uiState.autoCreateMode) {
+        AutoCreateMode.HUB ->
+          AutoAccountCreateHubScreen(
+            totalClientsCount = uiState.clients.size,
+            bulkStats = bulkState.dashboardStats,
+            onBack = { viewModel.closeAutoAccountCreate() },
+            onSelectSingleCreate = { viewModel.selectAutoCreateMode(AutoCreateMode.SINGLE) },
+            onSelectBulkCreate = { viewModel.selectAutoCreateMode(AutoCreateMode.BULK) },
+            onOpenClientManager = {
+              viewModel.closeAutoAccountCreate()
+              viewModel.openClientManager()
+            },
+          )
+        AutoCreateMode.SINGLE ->
+          AutoAccountCreateScreen(
+            state = autoCreateState,
+            defaultPasswordStatus = uiState.defaultPasswordStatus,
+            onBack = { viewModel.selectAutoCreateMode(AutoCreateMode.HUB) },
+            onEditDefaultPassword = { viewModel.openDefaultPasswordDialog() },
+            onEmailChange = { viewModel.accountCreationController.onEmailChanged(it) },
+            onOtpChange = { viewModel.accountCreationController.onOtpChanged(it) },
+            onRegeneratePassword = { viewModel.accountCreationController.regeneratePassword() },
+            onDisplayNameChange = { viewModel.accountCreationController.onDisplayNameChanged(it) },
+            onUsernameChange = { viewModel.accountCreationController.onUsernameChanged(it) },
+            onRegenerateProfile = { viewModel.accountCreationController.regenerateProfileDraft() },
+            onStartCreation = { viewModel.accountCreationController.startAccountCreation(context) },
+            onVerifyOtp = { viewModel.accountCreationController.submitOtpVerification(context) },
+            onResendOtp = { viewModel.accountCreationController.resendOtp(context) },
+            onApplyPasswordAndContinue = {
+              viewModel.accountCreationController.applyDefaultPasswordAndContinue(context)
+            },
+            onCheckOrResume = { viewModel.accountCreationController.checkOrResumeCurrentStep(context) },
+            onOpenLiveWebView = { viewModel.accountCreationController.openLiveWebViewSheet() },
+            onAddToClientManager = { viewModel.openClientEditorFromAutoCreate() },
+            onResetFlow = { viewModel.accountCreationController.resetFlow() },
+          )
+        AutoCreateMode.BULK ->
+          BulkCreateScreen(
+            stats = bulkState.dashboardStats,
+            bulkAutoState = bulkAutoState,
+            onBack = { viewModel.selectAutoCreateMode(AutoCreateMode.HUB) },
+            onOpenImport = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_IMPORT) },
+            onOpenQueue = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_QUEUE) },
+            onOpenDashboard = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_DASHBOARD) },
+            onOpenExportAll = {
+              viewModel.bulkWorkspace.openExportPreview(ExportMode.ALL_COMPLETED, targetIds = null)
+            },
+            onOtpChanged = { viewModel.bulkQueueController.onOtpInputChanged(it) },
+            onVerifyOtp = { id -> viewModel.bulkQueueController.submitOtpForActiveClient(context, id) },
+            onResendOtp = { viewModel.bulkQueueController.resendOtpForActiveClient(context) },
+            onOpenLiveVerification = { viewModel.bulkQueueController.openLiveVerification() },
+            onCheckCompletion = { viewModel.bulkQueueController.checkAndFinalizeActiveClient(context) },
+          )
+      }
+    }
+
+    AnimatedVisibility(
+      visible =
+        (uiState.isAutoAccountCreateOpen && autoCreateState.isLiveWebViewSheetOpen) ||
+          bulkAutoState.isLiveVerificationOpen,
       enter = fadeIn(tween(160)),
       exit = fadeOut(tween(140)),
       modifier = Modifier.fillMaxWidth(),
@@ -284,7 +532,10 @@ fun XFlowApp(viewModel: XFlowViewModel) {
               )
             }
             Button(
-              onClick = { viewModel.accountCreationController.closeLiveWebViewSheet() },
+              onClick = {
+                viewModel.accountCreationController.closeLiveWebViewSheet()
+                viewModel.bulkQueueController.closeLiveVerification()
+              },
               colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
               modifier = Modifier.testTag("live_verification_done_button"),
             ) {

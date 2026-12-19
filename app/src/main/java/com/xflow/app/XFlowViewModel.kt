@@ -10,7 +10,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.xflow.app.automation.AccountCreationController
+import com.xflow.app.automation.BulkQueueController
+import com.xflow.app.automation.BulkWorkspaceCoordinator
 import com.xflow.app.data.AppPreferencesState
+import com.xflow.app.data.AutoCreateMode
+import com.xflow.app.data.BulkClientRepository
+import com.xflow.app.data.BulkOverlayRoute
 import com.xflow.app.data.ClientAccount
 import com.xflow.app.data.ClientAccountRepository
 import com.xflow.app.data.ClientStoreState
@@ -50,6 +55,7 @@ data class XFlowUiState(
   val isClientManagerOpen: Boolean = false,
   val isClientEditorOpen: Boolean = false,
   val isAutoAccountCreateOpen: Boolean = false,
+  val autoCreateMode: AutoCreateMode = AutoCreateMode.HUB,
   val isDefaultPasswordDialogOpen: Boolean = false,
   val defaultPasswordStatus: DefaultPasswordStatus = DefaultPasswordStatus(),
   val defaultPasswordInitialValue: String = "",
@@ -78,6 +84,7 @@ class XFlowViewModel(
   private val clientAccountRepository: ClientAccountRepository? = null,
   val webViewController: XWebViewController = XWebViewController(),
   private val defaultPasswordStore: DefaultPasswordStore? = null,
+  val bulkClientRepository: BulkClientRepository? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(XFlowUiState())
@@ -88,6 +95,27 @@ class XFlowViewModel(
       scope = viewModelScope,
       passwordStore = defaultPasswordStore,
       webViewController = webViewController,
+      clientAccountRepository = clientAccountRepository,
+      bulkClientRepository = bulkClientRepository,
+    )
+
+  val bulkWorkspace =
+    BulkWorkspaceCoordinator(
+      scope = viewModelScope,
+      bulkRepository = bulkClientRepository,
+      getClients = { _uiState.value.clients },
+    )
+
+  val bulkQueueController =
+    BulkQueueController(
+      scope = viewModelScope,
+      bulkRepository = bulkClientRepository,
+      clientAccountRepository = clientAccountRepository,
+      webViewController = webViewController,
+      onRequestOpenOtpScreen = {
+        _uiState.update { it.copy(isClientManagerOpen = true, isAutoAccountCreateOpen = false) }
+        bulkWorkspace.navigateTo(BulkOverlayRoute.OTP_VERIFICATION)
+      },
     )
 
   private val fallbackStoreState = MutableStateFlow(ClientStoreState())
@@ -110,6 +138,7 @@ class XFlowViewModel(
 
     webViewController.onPageLoadFinishedListener = { url ->
       accountCreationController.onWebViewPageFinished(url)
+      bulkQueueController.onWebViewPageFinished(url)
     }
 
     viewModelScope.launch {
@@ -381,27 +410,48 @@ class XFlowViewModel(
     }
   }
 
-  fun openAutoAccountCreate() {
+  fun openAutoAccountCreate(initialMode: AutoCreateMode = AutoCreateMode.HUB) {
     defaultPasswordStore?.refreshStatus()
+    accountCreationController.ensureGeneratedPassword()
     accountCreationController.closeLiveWebViewSheet()
+    bulkWorkspace.clearRoute()
     _uiState.update {
       it.copy(
         isDrawerOpen = false,
         isSettingsOpen = false,
+        isClientManagerOpen = false,
         isAutoAccountCreateOpen = true,
+        autoCreateMode = initialMode,
         isClientEditorOpen = false,
       )
     }
   }
 
+  fun selectAutoCreateMode(mode: AutoCreateMode) {
+    if (mode == AutoCreateMode.SINGLE) {
+      accountCreationController.ensureGeneratedPassword()
+    }
+    _uiState.update { it.copy(autoCreateMode = mode) }
+  }
+
   fun closeAutoAccountCreate() {
     accountCreationController.closeLiveWebViewSheet()
-    _uiState.update { it.copy(isAutoAccountCreateOpen = false) }
+    _uiState.update {
+      it.copy(
+        isAutoAccountCreateOpen = false,
+        autoCreateMode = AutoCreateMode.HUB,
+      )
+    }
   }
 
   fun openClientEditorFromAutoCreate() {
     val autoState = accountCreationController.state.value
     accountCreationController.closeLiveWebViewSheet()
+    if (!autoState.createdClientId.isNullOrBlank()) {
+      openClientManager()
+      _uiState.update { it.copy(isAutoAccountCreateOpen = false) }
+      return
+    }
     _uiState.update {
       it.copy(
         isAutoAccountCreateOpen = false,
@@ -631,6 +681,7 @@ class XFlowViewModel(
           )
         }
       }
+      bulkWorkspace.deleteClientMeta(client.id)
 
       if (wasActive) {
         val switchedProcess =
@@ -795,6 +846,10 @@ class XFlowViewModel(
       dismissDefaultPasswordDialog()
       return true
     }
+    if (bulkQueueController.state.value.isLiveVerificationOpen) {
+      bulkQueueController.closeLiveVerification()
+      return true
+    }
     if (accountCreationController.state.value.isLiveWebViewSheetOpen) {
       accountCreationController.closeLiveWebViewSheet()
       return true
@@ -803,8 +858,15 @@ class XFlowViewModel(
       closeClientEditor()
       return true
     }
+    if (bulkWorkspace.handleBack()) {
+      return true
+    }
     if (state.isAutoAccountCreateOpen) {
-      closeAutoAccountCreate()
+      if (state.autoCreateMode != AutoCreateMode.HUB) {
+        selectAutoCreateMode(AutoCreateMode.HUB)
+      } else {
+        closeAutoAccountCreate()
+      }
       return true
     }
     if (state.isClientManagerOpen) {
@@ -918,10 +980,38 @@ class XFlowViewModel(
     private const val KEY_SAVED_WEBVIEW_STATE = "xflow_saved_webview_state"
   }
 
+  fun saveClientProfileUpdates(
+    client: ClientAccount,
+    displayName: String,
+    username: String,
+    bio: String,
+    photoUri: String,
+    markComplete: Boolean,
+  ) {
+    val trimmedName = displayName.trim().ifBlank { client.clientName }
+    val normalizedHandle = UsernameNormalizer.normalize(username).ifBlank { client.username }
+    viewModelScope.launch {
+      clientAccountRepository?.updateClient(
+        clientId = client.id,
+        clientName = trimmedName,
+        username = normalizedHandle,
+        email = client.email,
+        notes = client.notes,
+      )
+      bulkWorkspace.saveClientProfileSetup(
+        client = client.copy(clientName = trimmedName, username = normalizedHandle),
+        bio = bio,
+        photoUri = photoUri,
+        markComplete = markComplete,
+      )
+    }
+  }
+
   class Factory(
     private val userPreferences: UserPreferences,
     private val clientAccountRepository: ClientAccountRepository,
     private val defaultPasswordStore: DefaultPasswordStore? = null,
+    private val bulkClientRepository: BulkClientRepository? = null,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -929,6 +1019,7 @@ class XFlowViewModel(
         userPreferences = userPreferences,
         clientAccountRepository = clientAccountRepository,
         defaultPasswordStore = defaultPasswordStore,
+        bulkClientRepository = bulkClientRepository,
       ) as T
     }
   }

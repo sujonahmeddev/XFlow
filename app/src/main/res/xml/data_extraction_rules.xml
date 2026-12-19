@@ -7,9 +7,15 @@
     <cloud-backup>
         <exclude domain="file" path="xflow_default_password.enc" />
         <exclude domain="file" path="xflow_default_password.enc.lock" />
+        <exclude domain="database" path="xflow_bulk.db" />
+        <exclude domain="database" path="xflow_bulk.db-wal" />
+        <exclude domain="database" path="xflow_bulk.db-shm" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="xflow_default_password.enc" />
         <exclude domain="file" path="xflow_default_password.enc.lock" />
+        <exclude domain="database" path="xflow_bulk.db" />
+        <exclude domain="database" path="xflow_bulk.db-wal" />
+        <exclude domain="database" path="xflow_bulk.db-shm" />
     </device-transfer>
 </data-extraction-rules>

@@ -248,4 +248,194 @@
     <string name="totp_paste_token">Paste Token</string>
     <string name="totp_enter_token_hint">Enter a valid Base32 secret key to generate codes automatically.</string>
     <string name="totp_copy_code">Copy Code</string>
+
+    <!-- Bulk Client Management & Creation -->
+    <string name="cd_bulk_import">Bulk Client Import</string>
+    <string name="cd_bulk_queue">Bulk Creation Queue</string>
+    <string name="cd_bulk_dashboard">Bulk Progress Dashboard</string>
+    <string name="cd_export_clients">Export Clients</string>
+    <string name="bulk_quick_import">Import</string>
+    <string name="bulk_quick_queue">Queue</string>
+    <string name="bulk_quick_dashboard">Dashboard</string>
+    <string name="bulk_quick_export">Export</string>
+
+    <!-- Bulk Import Screen -->
+    <string name="bulk_import_title">Bulk Client Import</string>
+    <string name="bulk_import_subtitle">Import 10+ client emails at once from Excel (.xlsx) or CSV (.csv). Column A should contain Client Email addresses.</string>
+    <string name="bulk_import_pick_button">Choose Excel or CSV File</string>
+    <string name="bulk_import_format_title">Supported Sheet Format</string>
+    <string name="bulk_import_format_header">Column A — Client Email</string>
+    <string name="bulk_import_format_example">client1@example.com\nclient2@example.com\nclient3@example.com</string>
+    <string name="bulk_import_paste_title">Or Paste Email List</string>
+    <string name="bulk_import_paste_placeholder">One email per line…</string>
+    <string name="bulk_import_paste_action">Preview Pasted Emails</string>
+    <string name="bulk_import_privacy_note">Files are read safely on-device using Android document access. No storage permission is needed.</string>
+    <string name="bulk_import_error_unsupported">Unsupported file type. Select an .xlsx or .csv file.</string>
+    <string name="bulk_import_error_empty">No emails were detected. Check Column A and try again.</string>
+
+    <!-- Import Preview Screen -->
+    <string name="import_preview_title">Import Preview</string>
+    <string name="import_preview_summary_valid">%1$d Valid</string>
+    <string name="import_preview_summary_duplicate">%1$d Duplicate</string>
+    <string name="import_preview_summary_invalid">%1$d Invalid</string>
+    <string name="import_preview_row_valid">Ready</string>
+    <string name="import_preview_row_dup_sheet">Duplicate in file</string>
+    <string name="import_preview_row_dup_existing">Already exists</string>
+    <string name="import_preview_row_invalid">Invalid email</string>
+    <string name="import_preview_continue">Generate Passwords (%1$d)</string>
+    <string name="import_preview_no_valid">Select at least one valid email to continue.</string>
+    <string name="import_preview_remove_cd">Remove row</string>
+
+    <!-- Password Generation Screen -->
+    <string name="pw_gen_title">Random Passwords</string>
+    <string name="pw_gen_subtitle">Unique strong passwords generated per client, ending with today\'s local date (-%1$s).</string>
+    <string name="pw_gen_regenerate_all">Regenerate All</string>
+    <string name="pw_gen_regenerate_one">Regenerate</string>
+    <string name="pw_gen_confirm_title">Regenerate Password?</string>
+    <string name="pw_gen_confirm_message">Replace the generated password for %1$s with a new random password ending in -%2$s?</string>
+    <string name="pw_gen_confirm_all_title">Regenerate All Passwords?</string>
+    <string name="pw_gen_confirm_all_message">Replace generated passwords for all %1$d clients? Existing unsaved drafts will be updated.</string>
+    <string name="pw_gen_confirm_button">Regenerate</string>
+    <string name="pw_gen_add_to_queue">Add %1$d Clients to Queue</string>
+    <string name="pw_gen_encryption_note">Passwords are encrypted with Android Keystore and permanently linked to each client.</string>
+    <string name="pw_gen_toast_enqueued">%1$d clients added to Bulk Creation Queue.</string>
+
+    <!-- Bulk Queue Screen -->
+    <string name="bulk_queue_title">Creation Queue</string>
+    <string name="bulk_queue_empty_title">Queue Is Empty</string>
+    <string name="bulk_queue_empty_subtitle">Import client emails to generate unique passwords and queue guided account creation.</string>
+    <string name="bulk_queue_start">Start Next</string>
+    <string name="bulk_queue_pause">Pause</string>
+    <string name="bulk_queue_resume">Resume</string>
+    <string name="bulk_queue_retry">Retry</string>
+    <string name="bulk_queue_cancel">Cancel</string>
+    <string name="bulk_queue_open_otp">Enter OTP</string>
+    <string name="bulk_queue_open_client">Open Client</string>
+    <string name="bulk_queue_view_details">Details</string>
+    <string name="bulk_queue_clear_done">Clear Done</string>
+    <string name="bulk_queue_client_num">Client #%1$d</string>
+    <string name="bulk_queue_password_label">Password: %1$s</string>
+    <string name="bulk_queue_otp_label">OTP: %1$s</string>
+    <string name="bulk_queue_setup_label">Setup: %1$s</string>
+
+    <!-- OTP Verification Screen -->
+    <string name="bulk_otp_title">OTP Verification</string>
+    <string name="bulk_otp_isolated_note">This OTP applies strictly to Client #%1$d (%2$s). Switching clients resets the OTP field automatically.</string>
+    <string name="bulk_otp_field_label">Verification Code (OTP)</string>
+    <string name="bulk_otp_field_placeholder">Enter code from client email</string>
+    <string name="bulk_otp_verify_button">Verify OTP</string>
+    <string name="bulk_otp_resend_button">Resend Code</string>
+    <string name="bulk_otp_check_complete_button">Verify Completion</string>
+
+    <!-- Bulk Progress Dashboard -->
+    <string name="bulk_dash_title">Bulk Dashboard</string>
+    <string name="bulk_dash_overall_progress">Overall Progress</string>
+    <string name="bulk_dash_completed_pct">%1$d%% Completed</string>
+    <string name="bulk_dash_remaining">%1$d remaining</string>
+    <string name="bulk_dash_current_client">Current Active Client</string>
+    <string name="bulk_dash_no_active">No client actively processing right now.</string>
+    <string name="bulk_dash_total">Total Clients</string>
+    <string name="bulk_dash_completed">Completed</string>
+    <string name="bulk_dash_processing">Processing</string>
+    <string name="bulk_dash_waiting_otp">Waiting OTP</string>
+    <string name="bulk_dash_pending">Pending</string>
+    <string name="bulk_dash_failed">Failed</string>
+
+    <!-- Client Account Details / Profile Setup / 2FA Setup -->
+    <string name="client_details_title">Account Details</string>
+    <string name="client_details_password_title">Account Password</string>
+    <string name="client_details_password_none">No encrypted password stored</string>
+    <string name="client_details_copy_password">Copy Password</string>
+    <string name="client_details_regen_password">Regenerate</string>
+    <string name="client_details_creation_day">Creation Date Day: %1$s</string>
+    <string name="client_action_profile_setup">Profile Setup</string>
+    <string name="client_action_two_fa_setup">2FA Setup</string>
+    <string name="client_action_details">View Details</string>
+    <string name="client_action_export_one">Export Account</string>
+    <string name="client_profile_setup_title">Profile Setup</string>
+    <string name="client_profile_pick_photo">Choose Profile Picture</string>
+    <string name="client_profile_bio_label">Bio</string>
+    <string name="client_profile_bio_placeholder">Client bio description</string>
+    <string name="client_profile_mark_complete">Mark Profile Setup Complete</string>
+    <string name="client_profile_open_x">Open X Profile Settings</string>
+    <string name="client_profile_saved_toast">Profile setup saved.</string>
+    <string name="client_two_fa_title">2FA Setup</string>
+    <string name="client_two_fa_isolated_note">Stored encrypted specifically for %1$s (@%2$s). Never shared with other clients.</string>
+    <string name="client_two_fa_open_x">Open X 2FA Settings</string>
+    <string name="client_two_fa_save_complete">Save &amp; Mark 2FA Complete</string>
+    <string name="client_two_fa_saved_toast">Client 2FA configuration saved.</string>
+    <string name="client_two_fa_clear">Clear 2FA Secret</string>
+    <string name="client_badge_created">Created</string>
+    <string name="client_badge_profile_done">Profile Done</string>
+    <string name="client_badge_profile_pending">Profile Pending</string>
+    <string name="client_badge_2fa_done">2FA Done</string>
+    <string name="client_badge_2fa_pending">2FA Pending</string>
+
+    <!-- Search & Filter -->
+    <string name="client_search_placeholder">Search email or @username…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_completed">Completed</string>
+    <string name="filter_pending">Pending</string>
+    <string name="filter_failed">Failed</string>
+    <string name="filter_profile_complete">Profile Done</string>
+    <string name="filter_two_fa_complete">2FA Done</string>
+    <string name="filter_setup_incomplete">Incomplete Setup</string>
+
+    <!-- Export Preview & Confirmation -->
+    <string name="export_preview_title">Export Preview</string>
+    <string name="export_mode_all">Export All</string>
+    <string name="export_mode_selected">Export Selected (%1$d)</string>
+    <string name="export_total_accounts">Total Selected Accounts: %1$d</string>
+    <string name="export_format_label">File Format</string>
+    <string name="export_warning_banner">Sensitive Data Notice: Exported files contain account passwords in plain text so you can hand them to your client. Store and share exported files securely.</string>
+    <string name="export_action_button">Export %1$d Account(s)</string>
+    <string name="export_confirm_title">Confirm Password Export</string>
+    <string name="export_confirm_message">You are about to export %1$d completed account(s) including Username, Password, and Email as a %2$s file. Continue?</string>
+    <string name="export_confirm_proceed">Confirm Export</string>
+    <string name="export_success_title">Export Completed</string>
+    <string name="export_success_location">Saved to: %1$s</string>
+    <string name="export_error_none">Only successfully created accounts can be exported.</string>
+    <string name="export_error_failed">Export failed: %1$s</string>
+    <string name="export_col_username">Username</string>
+    <string name="export_col_password">Password</string>
+    <string name="export_col_email">Email</string>
+    <string name="toast_password_copied">Password Copied!</string>
+    <string name="select_mode_toggle">Select</string>
+    <string name="select_mode_done">Done</string>
+
+    <!-- Auto Account Create Hub & Unified System -->
+    <string name="drawer_auto_create">Auto Account Create</string>
+    <string name="drawer_auto_create_subtitle">Single &amp; Bulk account creation workflows</string>
+    <string name="auto_create_hub_subtitle">Choose a mode below. Verified accounts are automatically added to Client Account Manager with encrypted passwords and isolated sessions.</string>
+    <string name="auto_create_single_card_title">Single Create</string>
+    <string name="auto_create_single_card_subtitle">Create one client account with an auto-generated random password (-DD), guided signup form fill, Central OTP verification, and automatic Client Manager save.</string>
+    <string name="auto_create_single_badge">1 Account</string>
+    <string name="auto_create_bulk_card_title">Bulk Create</string>
+    <string name="auto_create_bulk_card_subtitle">Import Excel (.xlsx) or CSV (.csv) emails, generate unique passwords, run the persisted creation queue, monitor live progress, and export completed accounts.</string>
+    <string name="auto_create_bulk_badge">10+ Accounts</string>
+    <string name="auto_create_bulk_badge_active">%1$d / %2$d Done</string>
+    <string name="auto_create_mode_open">Open Mode</string>
+    <string name="auto_create_hub_clients_summary">%1$d Clients in Account Manager</string>
+    <string name="auto_create_hub_clients_note">View, open isolated sessions, set up Profile/2FA, or export</string>
+
+    <!-- Single Create Mode -->
+    <string name="single_create_title">Single Create</string>
+    <string name="single_create_subtitle">Creates one account using a unique random password ending with today\'s local day (-DD). Verified accounts save automatically.</string>
+    <string name="single_pw_card_title">Generated Password</string>
+    <string name="single_pw_card_hint">Stored encrypted with Android Keystore. Ends in local day -%1$s.</string>
+    <string name="single_apply_password_button">Fill Generated Password &amp; Continue</string>
+    <string name="single_create_auto_saved_message">%1$s is verified and automatically added to Client Account Manager with an encrypted password and isolated WebView session.</string>
+    <string name="single_create_open_client_manager">Open Client Account Manager</string>
+    <string name="auto_create_error_duplicate_email">This email already exists in Client Account Manager. Use a different client email.</string>
+    <string name="auto_create_error_pw_gen_failed">Unable to generate a secure random password. Tap Regenerate and retry.</string>
+    <string name="auto_create_error_otp_send_failed">Unable to request OTP right now. Check connection or open Live Verification on X.</string>
+
+    <!-- Bulk Create Mode & Central OTP -->
+    <string name="bulk_create_title">Bulk Create</string>
+    <string name="central_otp_verify_continue">Verify &amp; Continue</string>
+    <string name="central_otp_live_view">Live View</string>
+
+    <!-- Client Details ID & Date -->
+    <string name="client_details_id_label">ID: %1$s</string>
+    <string name="client_details_created_date">Created: %1$s</string>
 </resources>

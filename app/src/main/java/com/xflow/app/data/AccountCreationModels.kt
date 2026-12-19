@@ -19,9 +19,15 @@ enum class AccountCreationStage(val stepIndex: Int, val progress: Float) {
 sealed interface AccountCreationError {
   data object DefaultPasswordMissing : AccountCreationError
 
+  data object PasswordGenerationFailed : AccountCreationError
+
   data object EmailEmpty : AccountCreationError
 
   data object EmailInvalid : AccountCreationError
+
+  data object DuplicateEmail : AccountCreationError
+
+  data object OtpSendFailed : AccountCreationError
 
   data object OtpEmpty : AccountCreationError
 
@@ -78,6 +84,12 @@ data class AccountCreationUiState(
   val stage: AccountCreationStage = AccountCreationStage.IDLE,
   val email: String = "",
   val otpCode: String = "",
+  val generatedPassword: String = "",
+  val passwordDaySuffix: String = RandomPasswordGenerator.currentLocalDaySuffix(),
+  val otpStatus: BulkOtpStatus = BulkOtpStatus.NOT_STARTED,
+  val otpStatusMessage: String = "",
+  val createdClientId: String? = null,
+  val createdClientName: String? = null,
   val profileDraft: AutomationProfileDraft = AutomationProfileDraft.generateDefault(),
   val statusMessage: String = "",
   val error: AccountCreationError? = null,

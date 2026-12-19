@@ -11,11 +11,13 @@ import android.webkit.WebSettings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -313,6 +315,7 @@ class XFlowRobolectricTest {
       val client1 = viewModel.uiState.value.clients[0]
       assertEquals("Acme Studio", client1.clientName)
       assertEquals("acme_dev", client1.username)
+      composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client1.id}"))
       composeTestRule.onNodeWithTag("client_card_${client1.id}").assertIsDisplayed()
 
       // 2. Add Client 2
@@ -330,6 +333,7 @@ class XFlowRobolectricTest {
       assertNotEquals(client1.webviewDataSuffix, client2.webviewDataSuffix)
 
       // 3. Switch to Client 1 via three-dot menu -> updates active client & loads Client 1 session
+      composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client1.id}"))
       composeTestRule.onNodeWithTag("client_menu_${client1.id}").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_menu_switch_${client1.id}").performClick()
@@ -352,6 +356,7 @@ class XFlowRobolectricTest {
       // Reopen Client Manager and switch to Client 2 -> Client 1's URL is NOT overwritten
       composeTestRule.onNodeWithTag("drawer_client_manager_item").performScrollTo().performClick()
       composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client2.id}"))
       composeTestRule.onNodeWithTag("client_menu_${client2.id}").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_menu_switch_${client2.id}").performClick()
@@ -373,6 +378,7 @@ class XFlowRobolectricTest {
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("drawer_client_manager_item").performScrollTo().performClick()
       composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client2.id}"))
       composeTestRule.onNodeWithTag("client_menu_${client2.id}").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_menu_edit_${client2.id}").performClick()
@@ -385,6 +391,7 @@ class XFlowRobolectricTest {
       }
 
       // 5. Remove Client 1 with confirmation dialog -> Client 2 remains untouched
+      composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client1.id}"))
       composeTestRule.onNodeWithTag("client_menu_${client1.id}").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_menu_remove_${client1.id}").performClick()

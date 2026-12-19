@@ -107,6 +107,61 @@ object XAccountAutomationBridge {
     evaluateInspectionScript(webView, buildPageInspectScript(), onResult)
   }
 
+  fun runResendOtpClick(
+    webView: WebView,
+    onResult: (clicked: Boolean) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(false)
+      return
+    }
+    val script =
+      """
+      (function() {
+        ${commonHelpersJs()}
+        var clicked = clickPrimaryButton(["didn't receive email", "didnt receive", "resend", "send again"]);
+        return clicked ? "true" : "false";
+      })();
+      """.trimIndent()
+    try {
+      webView.evaluateJavascript(script) { raw ->
+        onResult(raw?.contains("true") == true)
+      }
+    } catch (_: Exception) {
+      onResult(false)
+    }
+  }
+
+  fun extractActiveUsername(
+    webView: WebView,
+    onResult: (String?) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(null)
+      return
+    }
+    val script =
+      """
+      (function() {
+        ${commonHelpersJs()}
+        var profileLink = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
+        if (profileLink && profileLink.getAttribute('href')) {
+          var href = String(profileLink.getAttribute('href')).replace(/^\//, '').split('/')[0];
+          if (href && /^[A-Za-z0-9_]{1,15}$/.test(href)) return href;
+        }
+        return '';
+      })();
+      """.trimIndent()
+    try {
+      webView.evaluateJavascript(script) { raw ->
+        val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim().orEmpty()
+        onResult(cleaned.takeIf { it.isNotBlank() && it != "null" })
+      }
+    } catch (_: Exception) {
+      onResult(null)
+    }
+  }
+
   private fun evaluateInspectionScript(
     webView: WebView,
     script: String,

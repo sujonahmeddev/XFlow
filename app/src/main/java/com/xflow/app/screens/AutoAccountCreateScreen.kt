@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,16 +33,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,11 +60,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,11 +99,13 @@ fun AutoAccountCreateScreen(
   onEditDefaultPassword: () -> Unit,
   onEmailChange: (String) -> Unit,
   onOtpChange: (String) -> Unit,
+  onRegeneratePassword: () -> Unit = {},
   onDisplayNameChange: (String) -> Unit,
   onUsernameChange: (String) -> Unit,
   onRegenerateProfile: () -> Unit,
   onStartCreation: () -> Unit,
   onVerifyOtp: () -> Unit,
+  onResendOtp: () -> Unit = {},
   onApplyPasswordAndContinue: () -> Unit,
   onCheckOrResume: () -> Unit,
   onOpenLiveWebView: () -> Unit,
@@ -107,6 +114,9 @@ fun AutoAccountCreateScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onBack)
+  val context = LocalContext.current
+  var revealPassword by remember { mutableStateOf(false) }
+  var showRegenPasswordConfirm by remember { mutableStateOf(false) }
 
   val animatedProgress by
     animateFloatAsState(
@@ -160,7 +170,7 @@ fun AutoAccountCreateScreen(
             modifier = Modifier.size(22.dp),
           )
           Text(
-            text = stringResource(R.string.auto_create_title),
+            text = stringResource(R.string.single_create_title),
             style = MaterialTheme.typography.headlineSmall,
             color = PrimaryTextWhite,
             maxLines = 1,
@@ -183,15 +193,9 @@ fun AutoAccountCreateScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         Text(
-          text = stringResource(R.string.auto_create_subtitle),
+          text = stringResource(R.string.single_create_subtitle),
           style = MaterialTheme.typography.bodySmall,
           color = SecondaryTextGray,
-        )
-
-        // Default Password Status Card + Edit Shortcut
-        DefaultPasswordStatusCard(
-          status = defaultPasswordStatus,
-          onEditClick = onEditDefaultPassword,
         )
 
         // Creation Status & Step Progress Indicator
@@ -200,7 +204,7 @@ fun AutoAccountCreateScreen(
           animatedProgress = animatedProgress,
         )
 
-        // Error Banner
+        // Error Banner with clean description
         AnimatedVisibility(
           visible = state.error != null,
           enter = expandVertically(tween(200)) + fadeIn(tween(180)),
@@ -211,19 +215,20 @@ fun AutoAccountCreateScreen(
           }
         }
 
-        // Success Banner with Add to Client Account Manager CTA
+        // Success Banner (auto-added to Client Account Manager!)
         AnimatedVisibility(
           visible = state.stage == AccountCreationStage.COMPLETED,
           enter = expandVertically(tween(220)) + fadeIn(tween(180)),
           exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
         ) {
           SuccessBannerCard(
-            onAddToClientManager = onAddToClientManager,
+            clientName = state.createdClientName,
+            onOpenClientManager = onAddToClientManager,
             onStartNew = onResetFlow,
           )
         }
 
-        // Email & OTP Manual Verification Card
+        // 1. Client Email Input Card
         Surface(
           color = SurfaceDark,
           shape = RoundedCornerShape(18.dp),
@@ -232,7 +237,7 @@ fun AutoAccountCreateScreen(
         ) {
           Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
@@ -270,53 +275,133 @@ fun AutoAccountCreateScreen(
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.fillMaxWidth().testTag("auto_create_email_input"),
             )
+          }
+        }
 
-            OutlinedTextField(
-              value = state.otpCode,
-              onValueChange = onOtpChange,
-              label = { Text(stringResource(R.string.auto_create_otp_label)) },
-              placeholder = { Text(stringResource(R.string.auto_create_otp_placeholder)) },
-              isError = state.otpError,
-              singleLine = true,
-              leadingIcon = {
+        // 2. Random Password Generator & Preview Card (ends with -DD)
+        Surface(
+          color = SurfaceDark,
+          shape = RoundedCornerShape(18.dp),
+          border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.45f)),
+          modifier = Modifier.fillMaxWidth().testTag("auto_create_password_status_card"),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
                 Icon(
-                  imageVector = Icons.Outlined.Key,
+                  imageVector = Icons.Outlined.Lock,
                   contentDescription = null,
-                  tint = SecondaryTextGray,
+                  tint = SuccessGreen,
                   modifier = Modifier.size(20.dp),
                 )
-              },
-              keyboardOptions =
-                KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-              colors = fieldColors,
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.fillMaxWidth().testTag("auto_create_otp_input"),
-            )
+                Text(
+                  text = stringResource(R.string.single_pw_card_title),
+                  style = MaterialTheme.typography.titleSmall,
+                  color = PrimaryTextWhite,
+                )
+              }
+              SummaryBadge(text = "-${state.passwordDaySuffix}", color = SuccessGreen)
+            }
 
-            OutlinedButton(
-              onClick = onVerifyOtp,
-              enabled = !state.isBusy,
+            Surface(
+              color = SecondarySurfaceDark,
               shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, AccentBlue),
-              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auto_create_verify_otp_button"),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              Icon(
-                imageVector = Icons.Outlined.VerifiedUser,
-                contentDescription = null,
-                tint = AccentBlue,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.size(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                val displayed =
+                  if (state.generatedPassword.isBlank()) "—"
+                  else if (revealPassword) state.generatedPassword
+                  else "${"•".repeat(8)}-${state.passwordDaySuffix}"
+                Text(
+                  text = displayed,
+                  style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                  color = AccentBlue,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f).testTag("single_generated_password_text"),
+                )
+                IconButton(
+                  onClick = { revealPassword = !revealPassword },
+                  modifier = Modifier.testTag("single_password_toggle_visibility"),
+                ) {
+                  Icon(
+                    imageVector = if (revealPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = "Toggle password visibility",
+                    tint = SecondaryTextGray,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+                IconButton(
+                  onClick = {
+                    if (state.generatedPassword.isNotBlank()) {
+                      copyText(
+                        context,
+                        "Password",
+                        state.generatedPassword,
+                        context.getString(R.string.toast_password_copied),
+                      )
+                    }
+                  },
+                  modifier = Modifier.testTag("single_password_copy_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(R.string.client_details_copy_password),
+                    tint = AccentBlue,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
               Text(
-                text = stringResource(R.string.auto_create_verify_otp_button),
-                style = MaterialTheme.typography.titleSmall,
-                color = AccentBlue,
+                text = stringResource(R.string.single_pw_card_hint, state.passwordDaySuffix),
+                style = MaterialTheme.typography.labelSmall,
+                color = SecondaryTextGray,
+                modifier = Modifier.weight(1f),
               )
+              TextButton(
+                onClick = { showRegenPasswordConfirm = true },
+                enabled = !state.isBusy,
+                modifier = Modifier.testTag("single_password_regen_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Refresh,
+                  contentDescription = null,
+                  tint = AccentBlue,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(
+                  text = stringResource(R.string.pw_gen_regenerate_one),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = AccentBlue,
+                )
+              }
             }
           }
         }
 
-        // Editable Profile Auto-Fill Card
+        // 3. Editable Profile Auto-Fill Card
         Surface(
           color = SurfaceDark,
           shape = RoundedCornerShape(18.dp),
@@ -390,7 +475,7 @@ fun AutoAccountCreateScreen(
           }
         }
 
-        // Primary Start Button
+        // 4. Primary Start Button
         Button(
           onClick = onStartCreation,
           enabled = !state.isBusy,
@@ -420,7 +505,31 @@ fun AutoAccountCreateScreen(
           )
         }
 
-        // Secondary guided actions when signup flow is active or verification is needed
+        // 5. Shared Central OTP Verification Card (NO separate tab)
+        CentralOtpVerificationCard(
+          title = stringResource(R.string.bulk_otp_title),
+          clientEmail = state.email.trim(),
+          otpValue = state.otpCode,
+          otpStatus = state.otpStatus,
+          isBusy = state.isBusy,
+          isError = state.otpError,
+          errorMessage =
+            when (state.error) {
+              AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
+              AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
+              AccountCreationError.OtpSendFailed -> stringResource(R.string.auto_create_error_otp_send_failed)
+              else -> null
+            },
+          statusMessage = state.otpStatusMessage.ifBlank { null },
+          onOtpChanged = onOtpChange,
+          onVerifyClick = onVerifyOtp,
+          onResendClick = onResendOtp,
+          onOpenLiveView = onOpenLiveWebView,
+          inputTestTag = "auto_create_otp_input",
+          verifyButtonTestTag = "auto_create_verify_otp_button",
+        )
+
+        // Secondary guided actions
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -493,7 +602,7 @@ fun AutoAccountCreateScreen(
             )
             Spacer(modifier = Modifier.size(8.dp))
             Text(
-              text = stringResource(R.string.auto_create_apply_password_button),
+              text = stringResource(R.string.single_apply_password_button),
               style = MaterialTheme.typography.labelMedium,
               color = SuccessGreen,
             )
@@ -504,86 +613,39 @@ fun AutoAccountCreateScreen(
       }
     }
   }
-}
 
-@Composable
-private fun DefaultPasswordStatusCard(
-  status: DefaultPasswordStatus,
-  onEditClick: () -> Unit,
-) {
-  Surface(
-    color = SurfaceDark,
-    shape = RoundedCornerShape(18.dp),
-    border =
-      BorderStroke(
-        width = 1.dp,
-        color = if (status.isConfigured) SuccessGreen.copy(alpha = 0.6f) else ErrorRed.copy(alpha = 0.55f),
-      ),
-    modifier = Modifier.fillMaxWidth().testTag("auto_create_password_status_card"),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Surface(
-        color =
-          if (status.isConfigured) SuccessGreen.copy(alpha = 0.16f)
-          else ErrorRed.copy(alpha = 0.16f),
-        shape = CircleShape,
-        modifier = Modifier.size(42.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = Icons.Outlined.Lock,
-            contentDescription = null,
-            tint = if (status.isConfigured) SuccessGreen else ErrorRed,
-            modifier = Modifier.size(20.dp),
-          )
+  if (showRegenPasswordConfirm) {
+    AlertDialog(
+      onDismissRequest = { showRegenPasswordConfirm = false },
+      containerColor = SurfaceDark,
+      titleContentColor = PrimaryTextWhite,
+      textContentColor = SecondaryTextGray,
+      title = { Text(stringResource(R.string.pw_gen_confirm_title)) },
+      text = {
+        Text(
+          stringResource(
+            R.string.pw_gen_confirm_message,
+            state.email.ifBlank { "this account" },
+            state.passwordDaySuffix,
+          ),
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onRegeneratePassword()
+            showRegenPasswordConfirm = false
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+          modifier = Modifier.testTag("single_password_regen_confirm_button"),
+        ) { Text(stringResource(R.string.pw_gen_confirm_button), color = PrimaryTextWhite) }
+      },
+      dismissButton = {
+        TextButton(onClick = { showRegenPasswordConfirm = false }) {
+          Text(stringResource(R.string.action_cancel), color = SecondaryTextGray)
         }
-      }
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = stringResource(R.string.auto_create_password_status_title),
-          style = MaterialTheme.typography.titleSmall,
-          color = PrimaryTextWhite,
-        )
-        Text(
-          text =
-            if (status.isConfigured) {
-              stringResource(R.string.auto_create_password_configured)
-            } else {
-              stringResource(R.string.auto_create_password_missing)
-            },
-          style = MaterialTheme.typography.bodySmall,
-          color = if (status.isConfigured) SuccessGreen else SecondaryTextGray,
-          modifier = Modifier.testTag("auto_create_password_status_text"),
-        )
-      }
-      OutlinedButton(
-        onClick = onEditClick,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, AccentBlue),
-        modifier = Modifier.testTag("auto_create_password_edit_button"),
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.Edit,
-          contentDescription = null,
-          tint = AccentBlue,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.size(4.dp))
-        Text(
-          text =
-            stringResource(
-              if (status.isConfigured) R.string.auto_create_password_edit
-              else R.string.auto_create_password_add,
-            ),
-          style = MaterialTheme.typography.labelMedium,
-          color = AccentBlue,
-        )
-      }
-    }
+      },
+    )
   }
 }
 
@@ -605,24 +667,7 @@ private fun CreationStatusCard(
       AccountCreationStage.COMPLETING_ACCOUNT -> stringResource(R.string.auto_create_stage_completing)
       AccountCreationStage.COMPLETED -> stringResource(R.string.auto_create_stage_completed)
       AccountCreationStage.ERROR ->
-        state.statusMessage.ifBlank {
-          when (val err = state.error) {
-            AccountCreationError.DefaultPasswordMissing ->
-              stringResource(R.string.auto_create_error_password_missing)
-            AccountCreationError.EmailEmpty -> stringResource(R.string.auto_create_error_email_empty)
-            AccountCreationError.EmailInvalid -> stringResource(R.string.auto_create_error_email_invalid)
-            AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
-            AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
-            AccountCreationError.NetworkError -> stringResource(R.string.auto_create_error_network)
-            AccountCreationError.FormElementNotFound ->
-              stringResource(R.string.auto_create_error_form_not_found)
-            AccountCreationError.VerificationPending ->
-              stringResource(R.string.auto_create_error_verification_pending)
-            is AccountCreationError.CreationFailed ->
-              stringResource(R.string.auto_create_error_creation_failed, err.detail)
-            null -> stringResource(R.string.auto_create_stage_idle)
-          }
-        }
+        state.error?.let { resolveErrorMessage(it) } ?: stringResource(R.string.auto_create_stage_idle)
     }
 
   Surface(
@@ -689,23 +734,7 @@ private fun CreationStatusCard(
 
 @Composable
 private fun ErrorBannerCard(error: AccountCreationError) {
-  val message =
-    when (error) {
-      AccountCreationError.DefaultPasswordMissing ->
-        stringResource(R.string.auto_create_error_password_missing)
-      AccountCreationError.EmailEmpty -> stringResource(R.string.auto_create_error_email_empty)
-      AccountCreationError.EmailInvalid -> stringResource(R.string.auto_create_error_email_invalid)
-      AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
-      AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
-      AccountCreationError.NetworkError -> stringResource(R.string.auto_create_error_network)
-      AccountCreationError.FormElementNotFound ->
-        stringResource(R.string.auto_create_error_form_not_found)
-      AccountCreationError.VerificationPending ->
-        stringResource(R.string.auto_create_error_verification_pending)
-      is AccountCreationError.CreationFailed ->
-        stringResource(R.string.auto_create_error_creation_failed, error.detail)
-    }
-
+  val message = resolveErrorMessage(error)
   Surface(
     color = ErrorRed.copy(alpha = 0.14f),
     shape = RoundedCornerShape(14.dp),
@@ -733,8 +762,31 @@ private fun ErrorBannerCard(error: AccountCreationError) {
 }
 
 @Composable
+private fun resolveErrorMessage(error: AccountCreationError): String =
+  when (error) {
+    AccountCreationError.DefaultPasswordMissing ->
+      stringResource(R.string.auto_create_error_password_missing)
+    AccountCreationError.PasswordGenerationFailed ->
+      stringResource(R.string.auto_create_error_pw_gen_failed)
+    AccountCreationError.EmailEmpty -> stringResource(R.string.auto_create_error_email_empty)
+    AccountCreationError.EmailInvalid -> stringResource(R.string.auto_create_error_email_invalid)
+    AccountCreationError.DuplicateEmail -> stringResource(R.string.auto_create_error_duplicate_email)
+    AccountCreationError.OtpSendFailed -> stringResource(R.string.auto_create_error_otp_send_failed)
+    AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
+    AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
+    AccountCreationError.NetworkError -> stringResource(R.string.auto_create_error_network)
+    AccountCreationError.FormElementNotFound ->
+      stringResource(R.string.auto_create_error_form_not_found)
+    AccountCreationError.VerificationPending ->
+      stringResource(R.string.auto_create_error_verification_pending)
+    is AccountCreationError.CreationFailed ->
+      stringResource(R.string.auto_create_error_creation_failed, error.detail)
+  }
+
+@Composable
 private fun SuccessBannerCard(
-  onAddToClientManager: () -> Unit,
+  clientName: String?,
+  onOpenClientManager: () -> Unit,
   onStartNew: () -> Unit,
 ) {
   Surface(
@@ -764,25 +816,30 @@ private fun SuccessBannerCard(
         )
       }
       Text(
-        text = stringResource(R.string.auto_create_success_message),
+        text =
+          if (!clientName.isNullOrBlank()) {
+            stringResource(R.string.single_create_auto_saved_message, clientName)
+          } else {
+            stringResource(R.string.auto_create_success_message)
+          },
         style = MaterialTheme.typography.bodySmall,
         color = SecondaryTextGray,
       )
       Button(
-        onClick = onAddToClientManager,
+        onClick = onOpenClientManager,
         colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auto_create_add_client_button"),
       ) {
         Icon(
-          imageVector = Icons.Outlined.PersonAdd,
+          imageVector = Icons.Outlined.ManageAccounts,
           contentDescription = null,
           tint = PrimaryTextWhite,
           modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-          text = stringResource(R.string.auto_create_add_client_button),
+          text = stringResource(R.string.single_create_open_client_manager),
           style = MaterialTheme.typography.titleSmall,
           color = PrimaryTextWhite,
         )

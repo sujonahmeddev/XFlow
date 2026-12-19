@@ -136,6 +136,9 @@ class XFlowViewModel(
       }
     }
 
+    webViewController.onPageLoadStartedListener = { url ->
+      accountCreationController.onWebViewPageStarted(url)
+    }
     webViewController.onPageLoadFinishedListener = { url ->
       accountCreationController.onWebViewPageFinished(url)
       bulkQueueController.onWebViewPageFinished(url)

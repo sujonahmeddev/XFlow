@@ -75,6 +75,7 @@ class BulkQueueController(
 
   private var awaitingSignupPageLoad = false
   private var isPollingActive = false
+  private var hasVerifiedOtpForActiveItem = false
   private var pollAttemptCount = 0
   private var pollJob: Job? = null
   private var cooldownJob: Job? = null
@@ -140,6 +141,7 @@ class BulkQueueController(
       pollAttemptCount = 0
       isPollingActive = true
       awaitingSignupPageLoad = true
+      hasVerifiedOtpForActiveItem = false
 
       // Reset OTP buffer strictly when activating a client so OTPs never leak across clients
       _state.update {
@@ -413,10 +415,10 @@ class BulkQueueController(
   fun onWebViewUrlVisited(url: String) {
     if (!isPollingActive) return
     val activeId = _state.value.activeQueueItemId ?: return
-    if (url.contains("/home", ignoreCase = true) && webViewController.isXSessionConnected()) {
+    if (hasVerifiedOtpForActiveItem && url.contains("/home", ignoreCase = true) && webViewController.isXSessionConnected()) {
       cancelPolling()
       completeActiveItemAndAdvance(activeId)
-    } else if (url.contains("/i/flow/signup", ignoreCase = true) && awaitingSignupPageLoad) {
+    } else if (XAccountAutomationBridge.isOfficialSignupUrl(url) && awaitingSignupPageLoad) {
       awaitingSignupPageLoad = false
       pollJob?.cancel()
       pollAttemptCount = 0
@@ -519,7 +521,15 @@ class BulkQueueController(
         cancelPolling()
         failItem(itemId, "Blocked automation outside official X domain.", BulkOtpStatus.REQUEST_FAILED)
       }
-      result.looksCompleted || webViewController.isXSessionConnected() -> {
+      result.isLoginPage && !result.hasNameField && !result.hasBirthDateSelects -> {
+        cancelPolling()
+        failItem(
+          itemId,
+          "X opened the Login Page instead of the Signup Page. Open Live View and navigate to Signup.",
+          BulkOtpStatus.REQUEST_FAILED,
+        )
+      }
+      hasVerifiedOtpForActiveItem && (result.looksCompleted || webViewController.isXSessionConnected()) -> {
         cancelPolling()
         completeActiveItemAndAdvance(itemId)
       }
@@ -722,10 +732,11 @@ class BulkQueueController(
           }
         }
       }
-      result.looksCompleted || webViewController.isXSessionConnected() -> {
+      result.looksCompleted || (hasVerifiedOtpForActiveItem && webViewController.isXSessionConnected()) -> {
         completeActiveItemAndAdvance(itemId)
       }
       else -> {
+        hasVerifiedOtpForActiveItem = true
         scope.launch {
           repo.updateQueueItemState(
             itemId = itemId,

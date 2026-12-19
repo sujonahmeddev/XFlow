@@ -110,11 +110,18 @@ fun CentralOtpVerificationCard(
   canSendOtp: Boolean = true,
   isOtpInputEnabled: Boolean = true,
   resendCooldownSeconds: Int = 0,
+  statusLabelOverride: String? = null,
+  statusColorOverride: Color? = null,
+  detectedPageStateLabel: String? = null,
+  detectedPageStateColor: Color? = null,
+  resendInstructions: String? = null,
   onSendOtpClick: (() -> Unit)? = null,
   onOtpChanged: (String) -> Unit,
   onVerifyClick: () -> Unit,
   onResendClick: (() -> Unit)? = null,
   onOpenLiveView: (() -> Unit)? = null,
+  onOpenSignupPage: (() -> Unit)? = null,
+  onRetryNavigation: (() -> Unit)? = null,
   onVerifyCompletion: (() -> Unit)? = null,
   sendButtonTestTag: String = "central_otp_send_button",
   inputTestTag: String = "central_otp_input",
@@ -122,7 +129,7 @@ fun CentralOtpVerificationCard(
   modifier: Modifier = Modifier,
 ) {
   val statusColor =
-    when (otpStatus) {
+    statusColorOverride ?: when (otpStatus) {
       BulkOtpStatus.VERIFIED -> SuccessGreen
       BulkOtpStatus.REQUEST_FAILED,
       BulkOtpStatus.FAILED -> ErrorRed
@@ -132,6 +139,7 @@ fun CentralOtpVerificationCard(
       BulkOtpStatus.PENDING -> HubAmber
       BulkOtpStatus.NOT_STARTED -> SecondaryTextGray
     }
+  val effectiveStatusLabel = statusLabelOverride ?: otpStatus.label
 
   val isOtpAlreadySent =
     otpStatus == BulkOtpStatus.OTP_SENT ||
@@ -213,7 +221,25 @@ fun CentralOtpVerificationCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        SummaryBadge(text = otpStatus.label, color = statusColor)
+        SummaryBadge(text = effectiveStatusLabel, color = statusColor)
+      }
+
+      if (!detectedPageStateLabel.isNullOrBlank()) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = stringResource(R.string.live_view_state_label, ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = SecondaryTextGray,
+          )
+          SummaryBadge(
+            text = detectedPageStateLabel,
+            color = detectedPageStateColor ?: SecondaryTextGray,
+          )
+        }
       }
 
       if (clientEmail.isNotBlank()) {
@@ -462,6 +488,75 @@ fun CentralOtpVerificationCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = AccentBlue,
                 maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+
+      if (!resendInstructions.isNullOrBlank()) {
+        Surface(
+          color = SecondarySurfaceDark.copy(alpha = 0.7f),
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth().testTag("central_otp_resend_instructions"),
+        ) {
+          Text(
+            text = resendInstructions,
+            style = MaterialTheme.typography.bodySmall,
+            color = SecondaryTextGray,
+            modifier = Modifier.padding(10.dp),
+          )
+        }
+      }
+
+      if (onOpenSignupPage != null || onRetryNavigation != null) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (onOpenSignupPage != null) {
+            OutlinedButton(
+              onClick = onOpenSignupPage,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.8f)),
+              modifier = Modifier.weight(1f).height(48.dp).testTag("central_otp_open_signup_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.OpenInBrowser,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.size(4.dp))
+              Text(
+                text = stringResource(R.string.action_open_signup_page),
+                style = MaterialTheme.typography.labelSmall,
+                color = AccentBlue,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          if (onRetryNavigation != null) {
+            OutlinedButton(
+              onClick = onRetryNavigation,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, DividerSubtle),
+              modifier = Modifier.weight(1f).height(48.dp).testTag("central_otp_retry_nav_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = null,
+                tint = PrimaryTextWhite,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.size(4.dp))
+              Text(
+                text = stringResource(R.string.action_retry_navigation),
+                style = MaterialTheme.typography.labelSmall,
+                color = PrimaryTextWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }

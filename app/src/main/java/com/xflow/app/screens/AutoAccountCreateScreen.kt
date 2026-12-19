@@ -83,6 +83,8 @@ import com.xflow.app.data.AccountCreationUiState
 import com.xflow.app.data.AutomationInputValidator
 import com.xflow.app.data.BulkOtpStatus
 import com.xflow.app.data.DefaultPasswordStatus
+import com.xflow.app.data.SingleOtpUiStatus
+import com.xflow.app.data.XSignupPageState
 import com.xflow.app.ui.theme.AccentBlue
 import com.xflow.app.ui.theme.AmoledBlack
 import com.xflow.app.ui.theme.DividerSubtle
@@ -113,6 +115,8 @@ fun AutoAccountCreateScreen(
   onApplyPasswordAndContinue: () -> Unit,
   onCheckOrResume: () -> Unit,
   onOpenLiveWebView: () -> Unit,
+  onOpenSignupPage: () -> Unit = onOpenLiveWebView,
+  onRetryNavigation: () -> Unit = onOpenLiveWebView,
   onAddToClientManager: () -> Unit,
   onResetFlow: () -> Unit,
   modifier: Modifier = Modifier,
@@ -571,22 +575,51 @@ fun AutoAccountCreateScreen(
         }
 
         // 5. Shared Central OTP Verification Card (NO separate tab)
+        val singleStatusColor =
+          when (state.singleOtpStatus) {
+            SingleOtpUiStatus.OTP_VERIFIED -> SuccessGreen
+            SingleOtpUiStatus.VERIFICATION_FAILED -> ErrorRed
+            SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
+            SingleOtpUiStatus.VERIFYING_OTP -> AccentBlue
+            SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            SingleOtpUiStatus.WAITING_FOR_OTP -> AccentBlue
+            SingleOtpUiStatus.NOT_STARTED -> SecondaryTextGray
+          }
+        val pageStateColor =
+          when (state.detectedPageState) {
+            XSignupPageState.SIGNUP_COMPLETED -> SuccessGreen
+            XSignupPageState.OTP_VERIFICATION_PAGE,
+            XSignupPageState.CREATE_ACCOUNT_FORM,
+            XSignupPageState.SIGNUP_ENTRY,
+            XSignupPageState.EMAIL_VERIFICATION_PAGE -> AccentBlue
+            XSignupPageState.LOGIN_PAGE,
+            XSignupPageState.UNSUPPORTED_PAGE -> ErrorRed
+            XSignupPageState.LOADING -> SecondaryTextGray
+          }
         CentralOtpVerificationCard(
           title = stringResource(R.string.bulk_otp_title),
           clientEmail = state.email.trim(),
           otpValue = state.otpCode,
           otpStatus = state.otpStatus,
+          statusLabelOverride = state.singleOtpStatus.label,
+          statusColorOverride = singleStatusColor,
+          detectedPageStateLabel = state.detectedPageState.label,
+          detectedPageStateColor = pageStateColor,
+          resendInstructions = stringResource(R.string.otp_resend_instructions),
           isBusy = state.isBusy,
           isSendingOtp = state.otpSending,
           canSendOtp = AutomationInputValidator.isValidEmail(state.email),
           isOtpInputEnabled = state.isOtpInputActive,
           resendCooldownSeconds = state.otpResendCooldownSeconds,
-          isError = state.otpError,
+          isError = state.otpError || state.hasLoginRedirectError,
           errorMessage =
-            when (state.error) {
-              AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
-              AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
-              AccountCreationError.OtpSendFailed -> stringResource(R.string.auto_create_error_otp_send_failed)
+            when {
+              state.navigationErrorMessage.isNotBlank() -> state.navigationErrorMessage
+              state.error == AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
+              state.error == AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
+              state.error == AccountCreationError.OtpSendFailed -> stringResource(R.string.auto_create_error_otp_send_failed)
+              state.error == AccountCreationError.LoginPageDetected -> stringResource(R.string.auto_create_error_login_page)
+              state.error == AccountCreationError.SignupPageUnavailable -> stringResource(R.string.auto_create_error_signup_unavailable)
               else -> null
             },
           statusMessage = state.otpStatusMessage.ifBlank { null },
@@ -595,6 +628,8 @@ fun AutoAccountCreateScreen(
           onVerifyClick = onVerifyOtp,
           onResendClick = onResendOtp,
           onOpenLiveView = onOpenLiveWebView,
+          onOpenSignupPage = onOpenSignupPage,
+          onRetryNavigation = onRetryNavigation,
           sendButtonTestTag = "central_otp_send_button",
           inputTestTag = "auto_create_otp_input",
           verifyButtonTestTag = "auto_create_verify_otp_button",
@@ -788,6 +823,42 @@ private fun CreationStatusCard(
         modifier = Modifier.testTag("auto_create_status_text"),
       )
 
+      if (state.currentWebViewUrl.isNotBlank() || state.hasLoginRedirectError) {
+        Surface(
+          color = SecondarySurfaceDark,
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth().testTag("auto_create_debug_status_strip"),
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(
+              text = stringResource(R.string.live_view_state_label, state.detectedPageState.label),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              color =
+                when (state.detectedPageState) {
+                  XSignupPageState.LOGIN_PAGE,
+                  XSignupPageState.UNSUPPORTED_PAGE -> ErrorRed
+                  XSignupPageState.SIGNUP_COMPLETED -> SuccessGreen
+                  XSignupPageState.LOADING -> SecondaryTextGray
+                  else -> AccentBlue
+                },
+            )
+            if (state.currentWebViewUrl.isNotBlank()) {
+              Text(
+                text = stringResource(R.string.live_view_url_label, state.currentWebViewUrl),
+                style = MaterialTheme.typography.labelSmall,
+                color = SecondaryTextGray,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+
       if (state.filledFieldsSummary.isNotEmpty()) {
         Text(
           text =
@@ -850,6 +921,10 @@ private fun resolveErrorMessage(error: AccountCreationError): String =
       stringResource(R.string.auto_create_error_form_not_found)
     AccountCreationError.VerificationPending ->
       stringResource(R.string.auto_create_error_verification_pending)
+    AccountCreationError.LoginPageDetected ->
+      stringResource(R.string.auto_create_error_login_page)
+    AccountCreationError.SignupPageUnavailable ->
+      stringResource(R.string.auto_create_error_signup_unavailable)
     is AccountCreationError.CreationFailed ->
       stringResource(R.string.auto_create_error_creation_failed, error.detail)
   }

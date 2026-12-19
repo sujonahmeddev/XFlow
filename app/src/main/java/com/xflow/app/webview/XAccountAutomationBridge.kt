@@ -3,6 +3,7 @@ package com.xflow.app.webview
 import android.net.Uri
 import android.webkit.WebView
 import com.xflow.app.data.AutomationProfileDraft
+import com.xflow.app.data.XSignupPageState
 import org.json.JSONObject
 
 data class AutomationInspectionResult(
@@ -10,6 +11,14 @@ data class AutomationInspectionResult(
   val url: String = "",
   val documentReadyState: String = "",
   val pageStage: String = "UNKNOWN",
+  val detectedPageState: XSignupPageState = XSignupPageState.LOADING,
+  val isLoginPage: Boolean = false,
+  val hasCreateAccountButton: Boolean = false,
+  val hasNameField: Boolean = false,
+  val hasUsernameField: Boolean = false,
+  val hasBirthDateSelects: Boolean = false,
+  val hasEmailVerificationPrompt: Boolean = false,
+  val hasAuthenticatedHomeIndicators: Boolean = false,
   val foundAnyField: Boolean = false,
   val filledName: Boolean = false,
   val filledEmail: Boolean = false,
@@ -53,6 +62,83 @@ object XAccountAutomationBridge {
       host.endsWith(".x.com") ||
       host == "twitter.com" ||
       host.endsWith(".twitter.com")
+  }
+
+  fun isOfficialSignupUrl(url: String?): Boolean {
+    if (!isTrustedAccountHost(url)) return false
+    val path = Uri.parse(url).path?.lowercase().orEmpty().trimEnd('/')
+    return path == "/i/flow/signup" || path == "/signup"
+  }
+
+  fun isKnownLoginUrl(url: String?): Boolean {
+    if (!isTrustedAccountHost(url)) return false
+    val path = Uri.parse(url).path?.lowercase().orEmpty().trimEnd('/')
+    return path == "/i/flow/login" || path == "/login" || path == "/account/access"
+  }
+
+  /**
+   * Classifies page state strictly from visible content & form elements first, using URL only
+   * as a supporting signal (never assuming a page is Signup from URL alone).
+   */
+  fun classifyPageState(
+    url: String,
+    documentReadyState: String,
+    isLoginPage: Boolean,
+    hasCreateAccountButton: Boolean,
+    hasNameField: Boolean,
+    hasUsernameField: Boolean,
+    hasEmailField: Boolean,
+    hasBirthDateSelects: Boolean,
+    hasEmailVerificationPrompt: Boolean,
+    hasOtpField: Boolean,
+    otpConfirmationDetected: Boolean,
+    hasPasswordField: Boolean,
+    hasAuthenticatedHomeIndicators: Boolean,
+    looksCompleted: Boolean,
+    bodyTextLength: Int = 100,
+    rawPageStage: String = "",
+  ): XSignupPageState {
+    if (documentReadyState.isNotBlank() && documentReadyState != "complete" &&
+      !hasOtpField && !hasNameField && !hasBirthDateSelects && !isLoginPage && !hasCreateAccountButton
+    ) {
+      return XSignupPageState.LOADING
+    }
+    if (looksCompleted || hasAuthenticatedHomeIndicators) {
+      return XSignupPageState.SIGNUP_COMPLETED
+    }
+    // Check explicit OTP / Email verification states first when not on Login Page
+    if (!isLoginPage && (hasOtpField || otpConfirmationDetected)) {
+      return XSignupPageState.OTP_VERIFICATION_PAGE
+    }
+    if (!isLoginPage && hasEmailVerificationPrompt) {
+      return XSignupPageState.EMAIL_VERIFICATION_PAGE
+    }
+    // Strict Login Page check: never treat X's Login screen (phone/Google/Apple/email-or-username) as Signup!
+    val hasStrongSignupForm = hasNameField || hasBirthDateSelects
+    if (isLoginPage && !hasStrongSignupForm) {
+      return XSignupPageState.LOGIN_PAGE
+    }
+    if (hasStrongSignupForm || (hasEmailField && hasUsernameField && !isLoginPage) ||
+      (!isLoginPage && isOfficialSignupUrl(url) && (hasEmailField || hasPasswordField))
+    ) {
+      return XSignupPageState.CREATE_ACCOUNT_FORM
+    }
+    if (hasCreateAccountButton && !isLoginPage) {
+      return XSignupPageState.SIGNUP_ENTRY
+    }
+    if (rawPageStage == "LOADING" || (documentReadyState != "complete" && bodyTextLength < 40)) {
+      return XSignupPageState.LOADING
+    }
+    if (rawPageStage == "OTP_STEP") return XSignupPageState.OTP_VERIFICATION_PAGE
+    if (rawPageStage == "EMAIL_VERIFY") return XSignupPageState.EMAIL_VERIFICATION_PAGE
+    if (rawPageStage == "LOGIN_PAGE") return XSignupPageState.LOGIN_PAGE
+    if (rawPageStage == "SIGNUP_ENTRY" || rawPageStage == "LANDING") return XSignupPageState.SIGNUP_ENTRY
+    if (rawPageStage == "DETAILS_FORM" || rawPageStage == "PASSWORD_STEP" || rawPageStage == "REVIEW_STEP") {
+      return XSignupPageState.CREATE_ACCOUNT_FORM
+    }
+    if (rawPageStage == "COMPLETED") return XSignupPageState.SIGNUP_COMPLETED
+    if (isKnownLoginUrl(url)) return XSignupPageState.LOGIN_PAGE
+    return XSignupPageState.UNSUPPORTED_PAGE
   }
 
   /**
@@ -99,6 +185,26 @@ object XAccountAutomationBridge {
       email = email,
       defaultPassword = defaultPassword,
       clickPrimaryWhenReady = true,
+      onResult = onResult,
+    )
+  }
+
+  /**
+   * Prepares Full Name, Preferred Username, Birth Date, and Email on the official X signup form
+   * without auto-clicking submit/verify so the user can review and trigger X's own verification action.
+   */
+  fun runPrepareSignupForm(
+    webView: WebView,
+    profile: AutomationProfileDraft,
+    email: String,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    runOtpSendRequest(
+      webView = webView,
+      profile = profile,
+      email = email,
+      defaultPassword = null,
+      clickPrimaryWhenReady = false,
       onResult = onResult,
     )
   }
@@ -242,11 +348,52 @@ object XAccountAutomationBridge {
           rawResult
         }
       val json = JSONObject(decoded)
+      val url = json.optString("url")
+      val readyState = json.optString("documentReadyState")
+      val pageStage = json.optString("pageStage", "UNKNOWN")
+      val isLoginPage = json.optBoolean("isLoginPage", false)
+      val hasCreateAccountBtn = json.optBoolean("hasCreateAccountButton", false)
+      val hasName = json.optBoolean("hasNameField", false)
+      val hasUsername = json.optBoolean("hasUsernameField", false)
+      val hasEmail = json.optBoolean("hasEmailField", false)
+      val hasBirthSelects = json.optBoolean("hasBirthDateSelects", false)
+      val hasEmailVerifyPrompt = json.optBoolean("hasEmailVerificationPrompt", false)
+      val hasOtp = json.optBoolean("hasOtpField", false)
+      val otpConfirm = json.optBoolean("otpConfirmationDetected", false)
+      val hasPassword = json.optBoolean("hasPasswordField", false)
+      val hasAuthHome = json.optBoolean("hasAuthenticatedHomeIndicators", false)
+      val looksCompleted = json.optBoolean("looksCompleted", false)
+      val resolvedState =
+        classifyPageState(
+          url = url,
+          documentReadyState = readyState,
+          isLoginPage = isLoginPage,
+          hasCreateAccountButton = hasCreateAccountBtn,
+          hasNameField = hasName,
+          hasUsernameField = hasUsername,
+          hasEmailField = hasEmail,
+          hasBirthDateSelects = hasBirthSelects,
+          hasEmailVerificationPrompt = hasEmailVerifyPrompt,
+          hasOtpField = hasOtp,
+          otpConfirmationDetected = otpConfirm,
+          hasPasswordField = hasPassword,
+          hasAuthenticatedHomeIndicators = hasAuthHome,
+          looksCompleted = looksCompleted,
+          rawPageStage = pageStage,
+        )
       AutomationInspectionResult(
         isAllowedHost = json.optBoolean("isAllowedHost", false),
-        url = json.optString("url"),
-        documentReadyState = json.optString("documentReadyState"),
-        pageStage = json.optString("pageStage", "UNKNOWN"),
+        url = url,
+        documentReadyState = readyState,
+        pageStage = pageStage,
+        detectedPageState = resolvedState,
+        isLoginPage = isLoginPage,
+        hasCreateAccountButton = hasCreateAccountBtn,
+        hasNameField = hasName,
+        hasUsernameField = hasUsername,
+        hasBirthDateSelects = hasBirthSelects,
+        hasEmailVerificationPrompt = hasEmailVerifyPrompt,
+        hasAuthenticatedHomeIndicators = hasAuthHome,
         foundAnyField = json.optBoolean("foundAnyField", false),
         filledName = json.optBoolean("filledName", false),
         filledEmail = json.optBoolean("filledEmail", false),
@@ -257,15 +404,15 @@ object XAccountAutomationBridge {
         clickedCreateAccount = json.optBoolean("clickedCreateAccount", false),
         clickedUseEmail = json.optBoolean("clickedUseEmail", false),
         clickedPrimaryAction = json.optBoolean("clickedPrimaryAction", false),
-        hasEmailField = json.optBoolean("hasEmailField", false),
+        hasEmailField = hasEmail,
         hasContinueButton = json.optBoolean("hasContinueButton", false),
-        hasOtpField = json.optBoolean("hasOtpField", false),
-        hasPasswordField = json.optBoolean("hasPasswordField", false),
+        hasOtpField = hasOtp,
+        hasPasswordField = hasPassword,
         hasResendButton = json.optBoolean("hasResendButton", false),
         hasCaptchaChallenge = json.optBoolean("hasCaptchaChallenge", false),
-        otpConfirmationDetected = json.optBoolean("otpConfirmationDetected", false),
+        otpConfirmationDetected = otpConfirm,
         pageErrorText = json.optString("pageErrorText"),
-        looksCompleted = json.optBoolean("looksCompleted", false),
+        looksCompleted = looksCompleted,
       )
     } catch (_: Exception) {
       AutomationInspectionResult()
@@ -284,6 +431,13 @@ object XAccountAutomationBridge {
       url: String(window.location.href || ''),
       documentReadyState: String(document.readyState || ''),
       pageStage: 'UNKNOWN',
+      isLoginPage: false,
+      hasCreateAccountButton: false,
+      hasNameField: false,
+      hasUsernameField: false,
+      hasBirthDateSelects: false,
+      hasEmailVerificationPrompt: false,
+      hasAuthenticatedHomeIndicators: false,
       foundAnyField: false,
       filledName: false,
       filledEmail: false,
@@ -507,6 +661,138 @@ object XAccountAutomationBridge {
       }
       return document.querySelector('[data-testid="ocfSignupReviewNextLink"]') !== null;
     }
+
+    function findNameInput() {
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        if (!isVisible(inp)) continue;
+        var nm = String(inp.name || '').toLowerCase();
+        var ac = String(inp.autocomplete || '').toLowerCase();
+        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
+        var ph = String(inp.placeholder || '').toLowerCase();
+        if (nm === 'name' || ac === 'name' || al === 'name' || al === 'full name' || ph === 'name') {
+          return inp;
+        }
+      }
+      return null;
+    }
+
+    function findUsernameInput() {
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        if (!isVisible(inp)) continue;
+        var nm = String(inp.name || '').toLowerCase();
+        var ac = String(inp.autocomplete || '').toLowerCase();
+        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
+        var ph = String(inp.placeholder || '').toLowerCase();
+        if ((nm === 'username' || ac === 'username' || al.indexOf('username') !== -1 || ph.indexOf('username') !== -1) &&
+            al.indexOf('email or username') === -1 && ph.indexOf('email or username') === -1 &&
+            al.indexOf('phone, email, or username') === -1 && ph.indexOf('phone, email, or username') === -1) {
+          return inp;
+        }
+      }
+      return null;
+    }
+
+    function hasBirthSelects() {
+      var selects = Array.prototype.slice.call(document.querySelectorAll('select'));
+      var hits = 0;
+      for (var i = 0; i < selects.length; i++) {
+        if (!isVisible(selects[i])) continue;
+        var lbl = String(selects[i].getAttribute('aria-label') || selects[i].id || selects[i].name || '').toLowerCase();
+        if (lbl.indexOf('month') !== -1 || lbl.indexOf('day') !== -1 || lbl.indexOf('year') !== -1) {
+          hits++;
+        }
+      }
+      return hits >= 2;
+    }
+
+    function detectCreateAccountButton() {
+      var byTestId = document.querySelector('[data-testid="signupButton"]');
+      if (isVisible(byTestId)) return true;
+      var nodes = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"]'));
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!isVisible(el)) continue;
+        var label = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+        var href = String(el.getAttribute('href') || '').toLowerCase();
+        if (label === 'create account' || label === 'create an account' || href.indexOf('/i/flow/signup') !== -1) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function detectEmailVerificationPrompt() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf('verify your email') !== -1 ||
+        bodyText.indexOf('confirm your email') !== -1 ||
+        bodyText.indexOf('we sent you a code') !== -1 ||
+        bodyText.indexOf('verification email') !== -1 ||
+        bodyText.indexOf('enter the verification code') !== -1 ||
+        bodyText.indexOf('email verification') !== -1;
+    }
+
+    function detectAuthenticatedHome() {
+      var path = String(window.location.pathname || '').toLowerCase();
+      var hasProfileTab = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]') !== null;
+      var hasHomeTab = document.querySelector('a[data-testid="AppTabBar_Home_Link"]') !== null;
+      return (path === '/home' || path === '/home/') || (hasProfileTab && hasHomeTab);
+    }
+
+    function detectLoginPage() {
+      var path = String(window.location.pathname || '').toLowerCase();
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      var hasSignupInputs = findNameInput() !== null || hasBirthSelects();
+      if (hasSignupInputs || hasOtpInput() !== null || detectOtpConfirmation()) {
+        return false;
+      }
+      if (path === '/i/flow/login' || path === '/login' || path === '/account/access') {
+        return true;
+      }
+      var hasGoogleOrAppleOrPhone =
+        bodyText.indexOf('continue with google') !== -1 ||
+        bodyText.indexOf('sign in with google') !== -1 ||
+        bodyText.indexOf('continue with apple') !== -1 ||
+        bodyText.indexOf('sign in with apple') !== -1 ||
+        bodyText.indexOf('continue with phone') !== -1;
+      var hasLoginIdentifierLabel =
+        bodyText.indexOf('email or username') !== -1 ||
+        bodyText.indexOf('phone, email, or username') !== -1 ||
+        bodyText.indexOf('sign in to x') !== -1 ||
+        bodyText.indexOf('sign in to twitter') !== -1 ||
+        bodyText.indexOf('log in to x') !== -1 ||
+        bodyText.indexOf('forgot password') !== -1;
+      var loginInputCount = 0;
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        if (!isVisible(inputs[i])) continue;
+        var al = String(inputs[i].getAttribute('aria-label') || '').toLowerCase();
+        var ph = String(inputs[i].placeholder || '').toLowerCase();
+        var nm = String(inputs[i].name || '').toLowerCase();
+        if (al.indexOf('email or username') !== -1 || ph.indexOf('email or username') !== -1 ||
+            al.indexOf('phone, email, or username') !== -1 || ph.indexOf('phone, email, or username') !== -1 ||
+            (nm === 'text' && (hasGoogleOrAppleOrPhone || hasLoginIdentifierLabel))) {
+          loginInputCount++;
+        }
+      }
+      if (hasLoginIdentifierLabel && (hasGoogleOrAppleOrPhone || loginInputCount > 0)) {
+        return true;
+      }
+      if (hasGoogleOrAppleOrPhone && (loginInputCount > 0 || bodyText.indexOf('continue') !== -1)) {
+        // Only mark LOGIN_PAGE if this is clearly the phone/google/apple + continue login gate
+        var hasCreateYourAccountHeader = bodyText.indexOf('create your account') !== -1;
+        if (!hasCreateYourAccountHeader) {
+          return true;
+        }
+      }
+      if (loginInputCount > 0) {
+        return true;
+      }
+      return false;
+    }
     """.trimIndent()
 
   private fun buildAutofillDetailsScript(
@@ -535,20 +821,36 @@ object XAccountAutomationBridge {
         ${commonHelpersJs()}
 
         var path = String(window.location.pathname || '').toLowerCase();
-        if (path === '/home' || path === '/home/') {
+        res.hasAuthenticatedHomeIndicators = detectAuthenticatedHome();
+        if (res.hasAuthenticatedHomeIndicators) {
           res.looksCompleted = true;
           res.pageStage = 'COMPLETED';
           return JSON.stringify(res);
         }
 
         res.hasCaptchaChallenge = detectCaptcha();
+        res.otpConfirmationDetected = detectOtpConfirmation();
+        res.hasResendButton = detectResendButton();
+        res.hasEmailVerificationPrompt = detectEmailVerificationPrompt();
+        res.hasNameField = findNameInput() !== null;
+        res.hasUsernameField = findUsernameInput() !== null;
+        res.hasBirthDateSelects = hasBirthSelects();
+        res.hasCreateAccountButton = detectCreateAccountButton();
+        res.isLoginPage = detectLoginPage();
+
         if (res.hasCaptchaChallenge) {
           res.pageStage = 'CAPTCHA';
           return JSON.stringify(res);
         }
 
-        res.otpConfirmationDetected = detectOtpConfirmation();
-        res.hasResendButton = detectResendButton();
+        // NEVER fill or treat X Login Page as a Signup Form!
+        if (res.isLoginPage && !res.hasNameField && !res.hasBirthDateSelects) {
+          res.pageStage = 'LOGIN_PAGE';
+          res.hasEmailField = false;
+          res.foundAnyField = false;
+          return JSON.stringify(res);
+        }
+
         var otpEl = hasOtpInput();
         if (otpEl || res.otpConfirmationDetected) {
           res.hasOtpField = otpEl !== null;
@@ -580,22 +882,9 @@ object XAccountAutomationBridge {
           return JSON.stringify(res);
         }
 
-        var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-        var visibleName = null, visibleUsername = null;
+        var visibleName = findNameInput();
+        var visibleUsername = findUsernameInput();
         var visibleEmail = findEmailInput();
-        for (var i = 0; i < inputs.length; i++) {
-          var inp = inputs[i];
-          if (!isVisible(inp)) continue;
-          var nm = String(inp.name || '').toLowerCase();
-          var ac = String(inp.autocomplete || '').toLowerCase();
-          var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
-          if (nm === 'name' || ac === 'name' || al === 'name') {
-            visibleName = inp;
-          } else if (nm === 'username' || ac === 'username' || al.indexOf('username') !== -1) {
-            visibleUsername = inp;
-          }
-        }
-
         res.hasEmailField = visibleEmail !== null;
 
         // If Name field is shown without Email field, switch from Phone to Email first
@@ -763,29 +1052,42 @@ object XAccountAutomationBridge {
     """
       (function() {
         ${commonHelpersJs()}
+        res.hasAuthenticatedHomeIndicators = detectAuthenticatedHome();
         res.hasCaptchaChallenge = detectCaptcha();
         res.otpConfirmationDetected = detectOtpConfirmation();
         res.hasResendButton = detectResendButton();
-        res.hasEmailField = findEmailInput() !== null;
-        res.hasOtpField = hasOtpInput() !== null;
-        res.hasPasswordField = hasPasswordInput() !== null;
+        res.hasNameField = findNameInput() !== null;
+        res.hasUsernameField = findUsernameInput() !== null;
+        res.hasBirthDateSelects = hasBirthSelects();
+        res.hasCreateAccountButton = detectCreateAccountButton();
+        res.hasEmailVerificationPrompt = detectEmailVerificationPrompt();
+        res.isLoginPage = detectLoginPage();
+        res.hasEmailField = !res.isLoginPage && findEmailInput() !== null;
+        res.hasOtpField = !res.isLoginPage && hasOtpInput() !== null;
+        res.hasPasswordField = !res.isLoginPage && hasPasswordInput() !== null;
         res.hasContinueButton = findPrimaryButton(['next', 'continue', 'sign up', 'send code', 'verify']) !== null;
-        res.foundAnyField = res.hasOtpField || res.hasPasswordField || res.hasEmailField || document.querySelectorAll('input').length > 0;
-        var path = String(window.location.pathname || '').toLowerCase();
-        if (path === '/home' || path === '/home/') {
+        res.foundAnyField = res.hasOtpField || res.hasPasswordField || res.hasEmailField || res.hasNameField || res.hasBirthDateSelects;
+        var bodyLen = String((document.body && document.body.innerText) || '').trim().length;
+        if (res.hasAuthenticatedHomeIndicators) {
           res.looksCompleted = true;
           res.pageStage = 'COMPLETED';
         } else if (res.hasCaptchaChallenge) {
           res.pageStage = 'CAPTCHA';
         } else if (res.hasOtpField || res.otpConfirmationDetected) {
           res.pageStage = 'OTP_STEP';
-        } else if (res.hasPasswordField) {
+        } else if (res.hasEmailVerificationPrompt && !res.isLoginPage) {
+          res.pageStage = 'EMAIL_VERIFY';
+        } else if (res.isLoginPage && !res.hasNameField && !res.hasBirthDateSelects) {
+          res.pageStage = 'LOGIN_PAGE';
+        } else if (res.hasPasswordField && !res.isLoginPage) {
           res.pageStage = 'PASSWORD_STEP';
         } else if (detectReviewScreen()) {
           res.pageStage = 'REVIEW_STEP';
-        } else if (res.foundAnyField) {
+        } else if (res.hasNameField || res.hasBirthDateSelects || (res.hasEmailField && !res.isLoginPage)) {
           res.pageStage = 'DETAILS_FORM';
-        } else if (document.readyState !== 'complete') {
+        } else if (res.hasCreateAccountButton && !res.isLoginPage) {
+          res.pageStage = 'SIGNUP_ENTRY';
+        } else if (document.readyState !== 'complete' || bodyLen < 40) {
           res.pageStage = 'LOADING';
         } else {
           res.pageStage = 'UNSUPPORTED';

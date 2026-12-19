@@ -14,7 +14,9 @@ import com.xflow.app.data.ClientAccountStatus
 import com.xflow.app.data.DefaultPasswordStore
 import com.xflow.app.data.RandomPasswordGenerator
 import com.xflow.app.data.SetupCompletionStatus
+import com.xflow.app.data.SingleOtpUiStatus
 import com.xflow.app.data.UsernameNormalizer
+import com.xflow.app.data.XSignupPageState
 import com.xflow.app.webview.AutomationInspectionResult
 import com.xflow.app.webview.XAccountAutomationBridge
 import com.xflow.app.webview.XWebViewController
@@ -50,6 +52,7 @@ class AccountCreationController(
   val state: StateFlow<AccountCreationUiState> = _state.asStateFlow()
 
   private var awaitingSignupPageLoad = false
+  private var awaitingLiveViewInspect = false
   private var isPollingActive = false
   private var pollAttemptCount = 0
   private var pollJob: Job? = null
@@ -161,8 +164,94 @@ class AccountCreationController(
     _state.update { it.copy(profileDraft = AutomationProfileDraft.generateDefault()) }
   }
 
-  fun openLiveWebViewSheet() {
+  fun openLiveWebViewSheet(context: Context? = null) {
+    val current = _state.value
+    val currentUrl = webViewController.webView?.url ?: webViewController.currentUrl
+    val shouldNavigateToSignup =
+      !XAccountAutomationBridge.isOfficialSignupUrl(currentUrl) ||
+        current.detectedPageState == XSignupPageState.LOGIN_PAGE ||
+        current.detectedPageState == XSignupPageState.UNSUPPORTED_PAGE
+
+    _state.update {
+      it.copy(
+        isLiveWebViewSheetOpen = true,
+        currentWebViewUrl = currentUrl,
+      )
+    }
+
+    if (shouldNavigateToSignup) {
+      navigateToOfficialSignup(context = context, forceReload = true)
+    } else if (webViewController.webView != null) {
+      inspectLiveWebViewPage(prepareForm = true)
+    }
+  }
+
+  fun openSignupPage(context: Context? = null) {
     _state.update { it.copy(isLiveWebViewSheetOpen = true) }
+    navigateToOfficialSignup(context = context, forceReload = true)
+  }
+
+  fun retrySignupNavigation(context: Context? = null) {
+    navigateToOfficialSignup(context = context, forceReload = true)
+  }
+
+  fun refreshLiveWebView() {
+    val view = webViewController.webView
+    if (view == null) {
+      navigateToOfficialSignup(context = null, forceReload = true)
+      return
+    }
+    awaitingLiveViewInspect = true
+    _state.update {
+      it.copy(
+        isWebViewPageLoading = true,
+        detectedPageState = XSignupPageState.LOADING,
+        singleOtpStatus =
+          if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
+        navigationErrorMessage = "",
+        hasLoginRedirectError = false,
+      )
+    }
+    webViewController.reloadCurrentPage(bypassDebounce = true)
+  }
+
+  private fun navigateToOfficialSignup(context: Context?, forceReload: Boolean) {
+    if (context != null && !networkChecker(context)) {
+      _state.update {
+        it.copy(
+          isSignupPageReady = false,
+          isWebViewPageLoading = false,
+          detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+          navigationErrorMessage = "No internet connection. Connect and tap Retry Navigation.",
+          error = AccountCreationError.NetworkError,
+        )
+      }
+      return
+    }
+    awaitingLiveViewInspect = true
+    _state.update {
+      it.copy(
+        detectedPageState = XSignupPageState.LOADING,
+        singleOtpStatus =
+          if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
+        currentWebViewUrl = XAccountAutomationBridge.X_SIGNUP_URL,
+        isSignupPageReady = false,
+        hasLoginRedirectError = false,
+        navigationErrorMessage = "",
+        isWebViewPageLoading = true,
+        error =
+          if (it.error == AccountCreationError.LoginPageDetected ||
+            it.error == AccountCreationError.SignupPageUnavailable
+          ) null else it.error,
+        statusMessage = "Opening official X signup page…",
+      )
+    }
+    webViewController.loadUrl(
+      url = XAccountAutomationBridge.X_SIGNUP_URL,
+      force = forceReload,
+      twoFactorContext = false,
+    )
   }
 
   fun closeLiveWebViewSheet() {
@@ -171,6 +260,7 @@ class AccountCreationController(
 
   fun resetFlow() {
     awaitingSignupPageLoad = false
+    awaitingLiveViewInspect = false
     isPollingActive = false
     pollAttemptCount = 0
     pollJob?.cancel()
@@ -367,7 +457,53 @@ class AccountCreationController(
     }
   }
 
+  fun onWebViewPageStarted(url: String) {
+    if (!_state.value.isLiveWebViewSheetOpen && !awaitingSignupPageLoad && !isPollingActive && !awaitingLiveViewInspect) {
+      return
+    }
+    _state.update {
+      it.copy(
+        currentWebViewUrl = url,
+        isWebViewPageLoading = true,
+        detectedPageState = XSignupPageState.LOADING,
+        isSignupPageReady = false,
+        singleOtpStatus =
+          if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
+      )
+    }
+  }
+
   fun onWebViewPageFinished(url: String) {
+    if (_state.value.isLiveWebViewSheetOpen || awaitingLiveViewInspect) {
+      _state.update {
+        it.copy(
+          currentWebViewUrl = url,
+          isWebViewPageLoading = false,
+        )
+      }
+      if (!XAccountAutomationBridge.isTrustedAccountHost(url)) {
+        awaitingLiveViewInspect = false
+        _state.update {
+          it.copy(
+            detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+            isSignupPageReady = false,
+            hasLoginRedirectError = false,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+            navigationErrorMessage = "Unexpected page outside official X domain. Tap Open Signup Page.",
+            error = AccountCreationError.SignupPageUnavailable,
+          )
+        }
+        return
+      }
+      if (!isPollingActive && !awaitingSignupPageLoad) {
+        awaitingLiveViewInspect = false
+        scope.launch {
+          delay(450L)
+          inspectLiveWebViewPage(prepareForm = true)
+        }
+      }
+    }
+
     if (!awaitingSignupPageLoad && !isPollingActive) return
     if (!XAccountAutomationBridge.isTrustedAccountHost(url)) {
       cancelPolling()
@@ -376,7 +512,11 @@ class AccountCreationController(
         it.copy(
           stage = AccountCreationStage.ERROR,
           otpStatus = BulkOtpStatus.REQUEST_FAILED,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+          detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+          isSignupPageReady = false,
           otpStatusMessage = "Unexpected destination outside official X domain.",
+          navigationErrorMessage = "Unexpected destination outside official X domain.",
           error = AccountCreationError.CreationFailed("Unexpected destination host."),
           isBusy = false,
           otpSending = false,
@@ -387,11 +527,6 @@ class AccountCreationController(
     if (awaitingSignupPageLoad) {
       awaitingSignupPageLoad = false
       pollJob?.cancel()
-      if (webViewController.isXSessionConnected()) {
-        cancelPolling()
-        completeAndSaveClient()
-        return
-      }
       pollAttemptCount = 0
       pollJob =
         scope.launch {
@@ -402,35 +537,287 @@ class AccountCreationController(
   }
 
   fun onWebViewUrlVisited(url: String) {
-    if (!isPollingActive) return
-    if (url.contains("/home", ignoreCase = true) && webViewController.isXSessionConnected()) {
-      cancelPolling()
-      completeAndSaveClient()
-    } else if (url.contains("/i/flow/signup", ignoreCase = true) && awaitingSignupPageLoad) {
-      awaitingSignupPageLoad = false
-      pollJob?.cancel()
-      pollAttemptCount = 0
-      pollJob =
-        scope.launch {
-          delay(500L)
-          if (isPollingActive) runAutofillPollStep()
-        }
+    if (_state.value.isLiveWebViewSheetOpen || awaitingLiveViewInspect || isPollingActive) {
+      _state.update { it.copy(currentWebViewUrl = url) }
+    }
+    if (isPollingActive) {
+      if (url.contains("/home", ignoreCase = true) &&
+        _state.value.hasVerifiedOtpInFlow &&
+        webViewController.isXSessionConnected()
+      ) {
+        cancelPolling()
+        completeAndSaveClient()
+        return
+      }
+      if (XAccountAutomationBridge.isOfficialSignupUrl(url) && awaitingSignupPageLoad) {
+        awaitingSignupPageLoad = false
+        pollJob?.cancel()
+        pollAttemptCount = 0
+        pollJob =
+          scope.launch {
+            delay(500L)
+            if (isPollingActive) runAutofillPollStep()
+          }
+      }
+    } else if (_state.value.isLiveWebViewSheetOpen && XAccountAutomationBridge.isTrustedAccountHost(url)) {
+      scope.launch {
+        delay(500L)
+        inspectLiveWebViewPage(prepareForm = false)
+      }
     }
   }
 
   fun onWebViewLoadError(description: String) {
-    if (!awaitingSignupPageLoad && !isPollingActive) return
+    if (!awaitingSignupPageLoad && !isPollingActive && !_state.value.isLiveWebViewSheetOpen && !awaitingLiveViewInspect) {
+      return
+    }
     awaitingSignupPageLoad = false
+    awaitingLiveViewInspect = false
     cancelPolling()
+    val detail = description.ifBlank { "network error" }
     _state.update {
       it.copy(
         stage = AccountCreationStage.ERROR,
         otpStatus = BulkOtpStatus.REQUEST_FAILED,
-        otpStatusMessage = "Could not load X signup page (${description.ifBlank { "network error" }}). Tap Retry OTP.",
+        singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+        detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+        isSignupPageReady = false,
+        isWebViewPageLoading = false,
+        navigationErrorMessage = "Could not load X signup page ($detail). Tap Retry Navigation.",
+        otpStatusMessage = "Could not load X signup page ($detail). Tap Retry Navigation.",
         error = AccountCreationError.NetworkError,
         isBusy = false,
         otpSending = false,
       )
+    }
+  }
+
+  fun inspectLiveWebViewPage(prepareForm: Boolean = false) {
+    val webView = webViewController.webView ?: return
+    val currentUrl = webView.url.orEmpty()
+    if (!XAccountAutomationBridge.isTrustedAccountHost(currentUrl)) {
+      _state.update {
+        it.copy(
+          currentWebViewUrl = currentUrl,
+          detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+          isSignupPageReady = false,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+          navigationErrorMessage = "Current page is outside official X. Tap Open Signup Page.",
+        )
+      }
+      return
+    }
+    val snapshot = _state.value
+    if (prepareForm && snapshot.email.isNotBlank() && AutomationInputValidator.isValidEmail(snapshot.email)) {
+      XAccountAutomationBridge.runPrepareSignupForm(
+        webView = webView,
+        profile = snapshot.profileDraft,
+        email = snapshot.email,
+      ) { result ->
+        applyInspectionResult(result)
+      }
+    } else {
+      XAccountAutomationBridge.inspectCurrentPage(webView) { result ->
+        applyInspectionResult(result)
+      }
+    }
+  }
+
+  internal fun applyInspectionResult(result: AutomationInspectionResult) {
+    if (!result.isAllowedHost) {
+      _state.update {
+        it.copy(
+          currentWebViewUrl = result.url,
+          detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+          isSignupPageReady = false,
+          hasLoginRedirectError = false,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+          navigationErrorMessage = "Page is not on official X. Tap Open Signup Page.",
+          error = AccountCreationError.SignupPageUnavailable,
+        )
+      }
+      return
+    }
+
+    val filled = buildList {
+      if (result.filledName) add("Name")
+      if (result.filledEmail) add("Email")
+      if (result.filledUsername) add("Username")
+      if (result.filledBirthDate) add("Birth Date")
+    }
+
+    when (result.detectedPageState) {
+      XSignupPageState.LOADING -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.LOADING,
+            isSignupPageReady = false,
+            isWebViewPageLoading = true,
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
+            statusMessage = "Loading official X signup page…",
+          )
+        }
+      }
+      XSignupPageState.LOGIN_PAGE -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.LOGIN_PAGE,
+            isSignupPageReady = false,
+            hasLoginRedirectError = true,
+            isWebViewPageLoading = false,
+            isCaptchaChallengeDetected = false,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+            otpStatus = if (it.hasVerifiedOtpInFlow) it.otpStatus else BulkOtpStatus.REQUEST_FAILED,
+            navigationErrorMessage =
+              "X opened the Login Page (phone/Google/Apple/email-or-username) instead of the Signup Page. Tap Retry Navigation or Open Signup Page.",
+            otpStatusMessage =
+              "Login Page detected — not a Signup Form. Navigate to the official X Signup Page first.",
+            error = AccountCreationError.LoginPageDetected,
+            statusMessage = "Login Page detected instead of Signup Page. Retry Navigation.",
+          )
+        }
+      }
+      XSignupPageState.SIGNUP_ENTRY -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.SIGNUP_ENTRY,
+            isSignupPageReady = true,
+            hasLoginRedirectError = false,
+            hasProgressedThroughSignup = true,
+            isWebViewPageLoading = false,
+            navigationErrorMessage = "",
+            isCaptchaChallengeDetected = result.hasCaptchaChallenge,
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            error =
+              if (it.error == AccountCreationError.LoginPageDetected ||
+                it.error == AccountCreationError.SignupPageUnavailable
+              ) null else it.error,
+            statusMessage = "Official X Signup Entry Page ready. Tap 'Create account' on X to continue.",
+          )
+        }
+      }
+      XSignupPageState.CREATE_ACCOUNT_FORM -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.CREATE_ACCOUNT_FORM,
+            isSignupPageReady = true,
+            hasLoginRedirectError = false,
+            hasProgressedThroughSignup = true,
+            isWebViewPageLoading = false,
+            navigationErrorMessage = "",
+            isCaptchaChallengeDetected = result.hasCaptchaChallenge,
+            filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            error =
+              if (it.error == AccountCreationError.LoginPageDetected ||
+                it.error == AccountCreationError.SignupPageUnavailable
+              ) null else it.error,
+            statusMessage =
+              if (filled.isNotEmpty()) {
+                "Prepared ${filled.joinToString(", ")} on X's official signup form. Review & continue on X."
+              } else {
+                "Create Account Form detected. Review your details and continue on X."
+              },
+          )
+        }
+      }
+      XSignupPageState.EMAIL_VERIFICATION_PAGE -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.EMAIL_VERIFICATION_PAGE,
+            isSignupPageReady = true,
+            hasLoginRedirectError = false,
+            hasProgressedThroughSignup = true,
+            isWebViewPageLoading = false,
+            navigationErrorMessage = "",
+            isCaptchaChallengeDetected = result.hasCaptchaChallenge,
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            statusMessage = "Email Verification Page detected. Complete X's verification action to receive the code.",
+            otpStatusMessage =
+              "Confirm email verification on X first. Do not enter OTP until X requests the code.",
+          )
+        }
+      }
+      XSignupPageState.OTP_VERIFICATION_PAGE -> {
+        val targetEmail = _state.value.email.trim()
+        _state.update {
+          it.copy(
+            stage =
+              if (it.stage == AccountCreationStage.COMPLETED) it.stage
+              else AccountCreationStage.AWAITING_EMAIL_OTP,
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.OTP_VERIFICATION_PAGE,
+            isSignupPageReady = true,
+            hasLoginRedirectError = false,
+            hasProgressedThroughSignup = true,
+            isWebViewPageLoading = false,
+            navigationErrorMessage = "",
+            isCaptchaChallengeDetected = result.hasCaptchaChallenge,
+            otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
+            otpStatus =
+              when {
+                it.hasVerifiedOtpInFlow -> BulkOtpStatus.VERIFIED
+                result.otpConfirmationDetected -> BulkOtpStatus.OTP_SENT
+                else -> BulkOtpStatus.PENDING
+              },
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) SingleOtpUiStatus.OTP_VERIFIED else SingleOtpUiStatus.WAITING_FOR_OTP,
+            otpStatusMessage =
+              if (result.otpConfirmationDetected) {
+                "X confirmed verification email sent to $targetEmail. Enter the 6-digit OTP below."
+              } else {
+                "OTP input detected on X. Enter the 6-digit code from your email and tap Verify & Continue."
+              },
+            error =
+              if (it.error == AccountCreationError.LoginPageDetected ||
+                it.error == AccountCreationError.SignupPageUnavailable
+              ) null else it.error,
+          )
+        }
+      }
+      XSignupPageState.SIGNUP_COMPLETED -> {
+        if (_state.value.hasVerifiedOtpInFlow) {
+          completeAndSaveClient()
+        } else {
+          _state.update {
+            it.copy(
+              currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+              detectedPageState = XSignupPageState.SIGNUP_COMPLETED,
+              isWebViewPageLoading = false,
+              isSignupPageReady = false,
+              statusMessage =
+                "Existing X session detected — account was NOT saved because new signup & OTP verification were not completed in this flow.",
+              navigationErrorMessage =
+                "Sign out of the existing X session in Live View first, then tap Open Signup Page to create a new account.",
+            )
+          }
+        }
+      }
+      XSignupPageState.UNSUPPORTED_PAGE -> {
+        _state.update {
+          it.copy(
+            currentWebViewUrl = result.url.ifBlank { it.currentWebViewUrl },
+            detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+            isSignupPageReady = false,
+            hasLoginRedirectError = false,
+            isWebViewPageLoading = false,
+            singleOtpStatus =
+              if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.VERIFICATION_FAILED,
+            navigationErrorMessage =
+              "Current page is not recognized as the official X signup flow. Tap Open Signup Page or Retry Navigation.",
+            error = AccountCreationError.SignupPageUnavailable,
+          )
+        }
+      }
     }
   }
 
@@ -452,6 +839,7 @@ class AccountCreationController(
         it.copy(
           otpError = true,
           otpStatus = BulkOtpStatus.FAILED,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
           error = AccountCreationError.OtpInvalid,
           otpStatusMessage = "Enter a valid verification code (digits/letters) and retry.",
           isBusy = false,
@@ -464,6 +852,7 @@ class AccountCreationController(
         it.copy(
           stage = AccountCreationStage.ERROR,
           otpStatus = BulkOtpStatus.FAILED,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
           otpStatusMessage = "No internet connection. Unable to verify OTP.",
           error = AccountCreationError.NetworkError,
           isBusy = false,
@@ -477,6 +866,7 @@ class AccountCreationController(
       _state.update {
         it.copy(
           otpStatus = BulkOtpStatus.FAILED,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
           error = AccountCreationError.FormElementNotFound,
           otpStatusMessage = "Open Live View on X first so OTP can be submitted safely.",
           isBusy = false,
@@ -490,6 +880,7 @@ class AccountCreationController(
       it.copy(
         stage = AccountCreationStage.VERIFYING_OTP,
         otpStatus = BulkOtpStatus.VERIFYING,
+        singleOtpStatus = SingleOtpUiStatus.VERIFYING_OTP,
         otpStatusMessage = "Verifying OTP with X…",
         error = null,
         otpError = false,
@@ -564,7 +955,7 @@ class AccountCreationController(
       }
       return
     }
-    if (webViewController.isXSessionConnected()) {
+    if (_state.value.hasVerifiedOtpInFlow && webViewController.isXSessionConnected()) {
       completeAndSaveClient()
       return
     }
@@ -572,6 +963,8 @@ class AccountCreationController(
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
         it.copy(
+          detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
+          isSignupPageReady = false,
           error = AccountCreationError.FormElementNotFound,
           isBusy = false,
         )
@@ -581,30 +974,24 @@ class AccountCreationController(
 
     _state.update { it.copy(isBusy = true, error = null) }
     XAccountAutomationBridge.inspectCurrentPage(webView) { result ->
+      applyInspectionResult(result)
+      _state.update { it.copy(isBusy = false) }
       when {
-        result.looksCompleted || webViewController.isXSessionConnected() -> completeAndSaveClient()
         result.hasCaptchaChallenge -> {
           _state.update {
             it.copy(
               stage = AccountCreationStage.VERIFICATION_REQUIRED,
               isVerificationChallengeActive = true,
+              isCaptchaChallengeDetected = true,
               error = AccountCreationError.VerificationPending,
-              isBusy = false,
             )
           }
         }
+        result.detectedPageState == XSignupPageState.LOGIN_PAGE -> {
+          // Do not auto-proceed while on X Login Page
+        }
         result.hasOtpField || result.otpConfirmationDetected -> {
-          _state.update {
-            it.copy(
-              stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-              otpStatus = BulkOtpStatus.PENDING,
-              otpSentForEmail = it.email.trim(),
-              otpStatusMessage = "Waiting for 6-digit OTP input for ${it.email.trim()}.",
-              isVerificationChallengeActive = false,
-              error = null,
-              isBusy = false,
-            )
-          }
+          // State already updated by applyInspectionResult
         }
         result.hasPasswordField -> {
           _state.update {
@@ -612,7 +999,6 @@ class AccountCreationController(
               stage = AccountCreationStage.COMPLETING_ACCOUNT,
               isVerificationChallengeActive = false,
               error = null,
-              isBusy = false,
             )
           }
         }
@@ -621,16 +1007,17 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
               otpStatusMessage = result.pageErrorText,
               error = AccountCreationError.CreationFailed(result.pageErrorText),
-              isBusy = false,
             )
           }
         }
+        result.detectedPageState == XSignupPageState.SIGNUP_COMPLETED && _state.value.hasVerifiedOtpInFlow -> {
+          completeAndSaveClient()
+        }
         else -> {
-          isPollingActive = true
-          pollAttemptCount = 0
-          runAutofillPollStep()
+          inspectLiveWebViewPage(prepareForm = true)
         }
       }
     }
@@ -738,7 +1125,18 @@ class AccountCreationController(
     }
 
     when {
-      result.looksCompleted || webViewController.isXSessionConnected() -> {
+      result.detectedPageState == XSignupPageState.LOGIN_PAGE -> {
+        cancelPolling()
+        applyInspectionResult(result)
+        _state.update {
+          it.copy(
+            stage = AccountCreationStage.ERROR,
+            isBusy = false,
+            otpSending = false,
+          )
+        }
+      }
+      _state.value.hasVerifiedOtpInFlow && (result.looksCompleted || webViewController.isXSessionConnected()) -> {
         cancelPolling()
         completeAndSaveClient()
       }
@@ -748,8 +1146,10 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.VERIFICATION_REQUIRED,
             otpStatus = BulkOtpStatus.REQUEST_FAILED,
-            otpStatusMessage = "X requires human verification (CAPTCHA) before sending OTP. Complete it in Live View, then tap Retry OTP.",
+            singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            otpStatusMessage = "X requires human verification (CAPTCHA) before sending OTP. Complete it in Live View, then retry.",
             isVerificationChallengeActive = true,
+            isCaptchaChallengeDetected = true,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = AccountCreationError.VerificationPending,
             isBusy = false,
@@ -763,6 +1163,7 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.ERROR,
             otpStatus = BulkOtpStatus.REQUEST_FAILED,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             otpStatusMessage = result.pageErrorText,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = AccountCreationError.CreationFailed(result.pageErrorText),
@@ -779,9 +1180,19 @@ class AccountCreationController(
         _state.update {
           it.copy(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-            otpStatus = BulkOtpStatus.OTP_SENT,
-            otpSentForEmail = targetEmail,
-            otpStatusMessage = "OTP Sent to $targetEmail. Enter the 6-digit code below and tap Verify & Continue.",
+            detectedPageState = XSignupPageState.OTP_VERIFICATION_PAGE,
+            isSignupPageReady = true,
+            hasLoginRedirectError = false,
+            hasProgressedThroughSignup = true,
+            otpStatus = if (result.otpConfirmationDetected) BulkOtpStatus.OTP_SENT else BulkOtpStatus.PENDING,
+            singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_OTP,
+            otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
+            otpStatusMessage =
+              if (result.otpConfirmationDetected) {
+                "OTP Sent to $targetEmail. Enter the 6-digit code below and tap Verify & Continue."
+              } else {
+                "OTP field detected on X. Enter the 6-digit code and tap Verify & Continue."
+              },
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = null,
             isBusy = false,
@@ -887,13 +1298,14 @@ class AccountCreationController(
     }
   }
 
-  private fun handleOtpSubmissionResult(result: AutomationInspectionResult) {
+  internal fun handleOtpSubmissionResult(result: AutomationInspectionResult) {
     when {
       !result.isAllowedHost -> {
         _state.update {
           it.copy(
             stage = AccountCreationStage.ERROR,
             otpStatus = BulkOtpStatus.FAILED,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             error = AccountCreationError.CreationFailed("Blocked OTP submission outside official X domain."),
             isBusy = false,
           )
@@ -904,7 +1316,9 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.VERIFICATION_REQUIRED,
             otpStatus = BulkOtpStatus.PENDING,
+            singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
             isVerificationChallengeActive = true,
+            isCaptchaChallengeDetected = true,
             error = AccountCreationError.VerificationPending,
             otpStatusMessage = "Complete the verification challenge in Live View, then continue.",
             isBusy = false,
@@ -916,8 +1330,9 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
             otpStatus = BulkOtpStatus.FAILED,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             error = AccountCreationError.FormElementNotFound,
-            otpStatusMessage = "OTP input field not visible on X yet. Open Live View or tap Retry OTP.",
+            otpStatusMessage = "OTP input field not visible on X yet. Open Live View on the OTP Verification Page and retry.",
             isBusy = false,
           )
         }
@@ -927,6 +1342,7 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
             otpStatus = BulkOtpStatus.FAILED,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             otpError = true,
             otpStatusMessage = "Verification failed: ${result.pageErrorText}",
             error = AccountCreationError.OtpInvalid,
@@ -934,12 +1350,15 @@ class AccountCreationController(
           )
         }
       }
-      result.looksCompleted || webViewController.isXSessionConnected() -> completeAndSaveClient()
+      result.looksCompleted && _state.value.hasVerifiedOtpInFlow -> completeAndSaveClient()
       else -> {
         _state.update {
           it.copy(
             stage = AccountCreationStage.COMPLETING_ACCOUNT,
             otpStatus = BulkOtpStatus.VERIFIED,
+            singleOtpStatus = SingleOtpUiStatus.OTP_VERIFIED,
+            hasVerifiedOtpInFlow = true,
+            hasProgressedThroughSignup = true,
             otpStatusMessage = "OTP Verified! Continuing signup steps automatically…",
             error = null,
             otpError = false,
@@ -1006,6 +1425,18 @@ class AccountCreationController(
   }
 
   private fun completeAndSaveClient() {
+    if (!_state.value.hasVerifiedOtpInFlow) {
+      // Never save an account to Client Account Manager without confirmed signup + OTP verification!
+      _state.update {
+        it.copy(
+          isBusy = false,
+          otpSending = false,
+          navigationErrorMessage =
+            "Account was not saved because signup completion and OTP verification were not confirmed on X.",
+        )
+      }
+      return
+    }
     awaitingSignupPageLoad = false
     cancelPolling()
     val snapshot = _state.value

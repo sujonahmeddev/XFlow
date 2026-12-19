@@ -15,23 +15,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +65,7 @@ import com.xflow.app.data.ExportMode
 import com.xflow.app.data.SetupCompletionStatus
 import com.xflow.app.data.UserPreferences
 import com.xflow.app.data.XFlowBulkDatabase
+import com.xflow.app.data.XSignupPageState
 import com.xflow.app.navigation.XFlowBottomNavigation
 import com.xflow.app.navigation.XFlowNavigationDrawerOverlay
 import com.xflow.app.navigation.XFlowTopHeader
@@ -81,9 +93,12 @@ import com.xflow.app.screens.UsernameConfigDialog
 import com.xflow.app.ui.theme.AccentBlue
 import com.xflow.app.ui.theme.AmoledBlack
 import com.xflow.app.ui.theme.DividerSubtle
+import com.xflow.app.ui.theme.ErrorRed
 import com.xflow.app.ui.theme.HeaderBackground
 import com.xflow.app.ui.theme.PrimaryTextWhite
+import com.xflow.app.ui.theme.SecondarySurfaceDark
 import com.xflow.app.ui.theme.SecondaryTextGray
+import com.xflow.app.ui.theme.SuccessGreen
 import com.xflow.app.ui.theme.XFlowTheme
 import com.xflow.app.webview.XFlowUrls
 import com.xflow.app.webview.XWebViewContainer
@@ -485,7 +500,9 @@ fun XFlowApp(viewModel: XFlowViewModel) {
               viewModel.accountCreationController.applyDefaultPasswordAndContinue(context)
             },
             onCheckOrResume = { viewModel.accountCreationController.checkOrResumeCurrentStep(context) },
-            onOpenLiveWebView = { viewModel.accountCreationController.openLiveWebViewSheet() },
+            onOpenLiveWebView = { viewModel.accountCreationController.openLiveWebViewSheet(context) },
+            onOpenSignupPage = { viewModel.accountCreationController.openSignupPage(context) },
+            onRetryNavigation = { viewModel.accountCreationController.retrySignupNavigation(context) },
             onAddToClientManager = { viewModel.openClientEditorFromAutoCreate() },
             onResetFlow = { viewModel.accountCreationController.resetFlow() },
           )
@@ -519,6 +536,14 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       modifier = Modifier.fillMaxWidth(),
     ) {
       Surface(color = HeaderBackground, modifier = Modifier.fillMaxWidth().testTag("live_verification_banner")) {
+        val isSingleLive = uiState.isAutoAccountCreateOpen && autoCreateState.isLiveWebViewSheetOpen
+        val debugUrl =
+          if (isSingleLive) {
+            autoCreateState.currentWebViewUrl.ifBlank { webViewController.currentUrl }
+          } else {
+            webViewController.currentUrl
+          }
+        val detectedState = autoCreateState.detectedPageState
         Column {
           Row(
             modifier =
@@ -528,7 +553,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
                 text = stringResource(R.string.auto_create_live_webview_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -538,6 +563,8 @@ fun XFlowApp(viewModel: XFlowViewModel) {
                 text = stringResource(R.string.auto_create_live_webview_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = SecondaryTextGray,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             Button(
@@ -553,6 +580,95 @@ fun XFlowApp(viewModel: XFlowViewModel) {
                 style = MaterialTheme.typography.labelMedium,
                 color = PrimaryTextWhite,
               )
+            }
+          }
+          if (isSingleLive) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Surface(
+                color = SecondarySurfaceDark,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth().testTag("live_view_debug_strip"),
+              ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                  Text(
+                    text = stringResource(R.string.live_view_state_label, detectedState.label),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color =
+                      when (detectedState) {
+                        XSignupPageState.LOGIN_PAGE,
+                        XSignupPageState.UNSUPPORTED_PAGE -> ErrorRed
+                        XSignupPageState.SIGNUP_COMPLETED -> SuccessGreen
+                        XSignupPageState.LOADING -> SecondaryTextGray
+                        else -> AccentBlue
+                      },
+                  )
+                  Text(
+                    text = stringResource(R.string.live_view_url_label, debugUrl),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SecondaryTextGray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              if (autoCreateState.hasLoginRedirectError || detectedState == XSignupPageState.LOGIN_PAGE) {
+                Surface(
+                  color = ErrorRed.copy(alpha = 0.16f),
+                  shape = RoundedCornerShape(8.dp),
+                  border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
+                  modifier = Modifier.fillMaxWidth().testTag("live_view_login_warning"),
+                ) {
+                  Text(
+                    text = stringResource(R.string.live_view_login_warning),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrimaryTextWhite,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  )
+                }
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                OutlinedButton(
+                  onClick = { viewModel.accountCreationController.retrySignupNavigation(context) },
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, AccentBlue),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("live_view_retry_nav_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    tint = AccentBlue,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(4.dp))
+                  Text(
+                    text = stringResource(R.string.action_retry_navigation),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                OutlinedButton(
+                  onClick = { viewModel.accountCreationController.refreshLiveWebView() },
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, DividerSubtle),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("live_view_refresh_button"),
+                ) {
+                  Text(
+                    text = stringResource(R.string.action_refresh),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrimaryTextWhite,
+                    maxLines = 1,
+                  )
+                }
+              }
             }
           }
           HorizontalDivider(thickness = 1.dp, color = DividerSubtle)

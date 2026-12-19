@@ -39,6 +39,10 @@ sealed interface AccountCreationError {
 
   data object VerificationPending : AccountCreationError
 
+  data object LoginPageDetected : AccountCreationError
+
+  data object SignupPageUnavailable : AccountCreationError
+
   data class CreationFailed(val detail: String = "") : AccountCreationError
 }
 
@@ -80,6 +84,27 @@ data class AutomationProfileDraft(
   }
 }
 
+enum class XSignupPageState(val label: String) {
+  LOADING("Loading"),
+  LOGIN_PAGE("Login Page"),
+  SIGNUP_ENTRY("Signup Entry Page"),
+  CREATE_ACCOUNT_FORM("Create Account Form"),
+  EMAIL_VERIFICATION_PAGE("Email Verification Page"),
+  OTP_VERIFICATION_PAGE("OTP Verification Page"),
+  SIGNUP_COMPLETED("Signup Completed"),
+  UNSUPPORTED_PAGE("Unsupported Page"),
+}
+
+enum class SingleOtpUiStatus(val label: String) {
+  NOT_STARTED("Not Started"),
+  SIGNUP_PAGE_LOADING("Signup Page Loading"),
+  WAITING_FOR_USER_ACTION("Waiting for User Action"),
+  WAITING_FOR_OTP("Waiting for OTP"),
+  VERIFYING_OTP("Verifying OTP"),
+  OTP_VERIFIED("OTP Verified"),
+  VERIFICATION_FAILED("Verification Failed"),
+}
+
 data class AccountCreationUiState(
   val stage: AccountCreationStage = AccountCreationStage.IDLE,
   val email: String = "",
@@ -87,10 +112,20 @@ data class AccountCreationUiState(
   val generatedPassword: String = "",
   val passwordDaySuffix: String = RandomPasswordGenerator.currentLocalDaySuffix(),
   val otpStatus: BulkOtpStatus = BulkOtpStatus.NOT_STARTED,
+  val singleOtpStatus: SingleOtpUiStatus = SingleOtpUiStatus.NOT_STARTED,
   val otpStatusMessage: String = "",
   val otpSending: Boolean = false,
   val otpSentForEmail: String = "",
   val otpResendCooldownSeconds: Int = 0,
+  val detectedPageState: XSignupPageState = XSignupPageState.LOADING,
+  val currentWebViewUrl: String = "",
+  val isSignupPageReady: Boolean = false,
+  val hasLoginRedirectError: Boolean = false,
+  val navigationErrorMessage: String = "",
+  val isWebViewPageLoading: Boolean = false,
+  val hasVerifiedOtpInFlow: Boolean = false,
+  val hasProgressedThroughSignup: Boolean = false,
+  val isCaptchaChallengeDetected: Boolean = false,
   val createdClientId: String? = null,
   val createdClientName: String? = null,
   val profileDraft: AutomationProfileDraft = AutomationProfileDraft.generateDefault(),
@@ -106,7 +141,8 @@ data class AccountCreationUiState(
 ) {
   val isOtpInputActive: Boolean
     get() =
-      otpStatus == BulkOtpStatus.OTP_SENT ||
+      detectedPageState == XSignupPageState.OTP_VERIFICATION_PAGE ||
+        otpStatus == BulkOtpStatus.OTP_SENT ||
         otpStatus == BulkOtpStatus.PENDING ||
         otpStatus == BulkOtpStatus.VERIFYING ||
         otpStatus == BulkOtpStatus.VERIFIED ||

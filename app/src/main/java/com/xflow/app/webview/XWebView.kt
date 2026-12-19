@@ -182,6 +182,7 @@ class XWebViewController(
   private var filePathCallback: ValueCallback<Array<Uri>>? = null
   var filePickerLauncher: ((String) -> Unit)? = null
   var onSessionPageCommitted: ((url: String, isConnected: Boolean) -> Unit)? = null
+  var onPageLoadStartedListener: ((url: String) -> Unit)? = null
   var onPageLoadFinishedListener: ((url: String) -> Unit)? = null
   var onUrlVisitedListener: ((url: String) -> Unit)? = null
   var onPageLoadErrorListener: ((description: String) -> Unit)? = null
@@ -415,6 +416,7 @@ class XWebViewController(
       if (XFlowUrls.isHomeUrl(url)) {
         lastHomeUrl = url
       }
+      onPageLoadStartedListener?.invoke(url)
     }
     canGoBack = webView?.canGoBack() == true
   }

@@ -452,4 +452,14 @@
     <string name="bulk_queue_retry_otp">Retry OTP</string>
     <string name="bulk_queue_retry_client">Retry Client</string>
     <string name="bulk_otp_sent_banner">OTP Sent to %1$s. Enter the 6-digit code below and tap Verify &amp; Continue.</string>
+
+    <!-- Official X Signup Navigation & Live View Debug -->
+    <string name="action_open_signup_page">Open Signup Page</string>
+    <string name="action_retry_navigation">Retry Navigation</string>
+    <string name="otp_resend_instructions">Need a new code? Open Live View and use X\'s official verification screen to send or resend your email code.</string>
+    <string name="auto_create_error_login_page">X opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.</string>
+    <string name="auto_create_error_signup_unavailable">Official X Signup Page is not open yet. Tap Open Signup Page or Retry Navigation.</string>
+    <string name="live_view_state_label">Page State: %1$s</string>
+    <string name="live_view_url_label">URL: %1$s</string>
+    <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open X\'s Signup Page.</string>
 </resources>

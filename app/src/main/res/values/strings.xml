@@ -146,7 +146,7 @@
 
     <!-- Remove Client Dialog -->
     <string name="client_remove_title">Remove Client Account?</string>
-    <string name="client_remove_message">Remove %1$s (@%2$s)? Its WebView data is removed only when no other profile uses the same slot.</string>
+    <string name="client_remove_message">Remove %1$s (UID %2$s)? Its WebView data is removed only when no other profile uses the same slot.</string>
     <string name="client_remove_confirm">Remove</string>
 
     <!-- Auto Account Create Shortcut -->
@@ -368,7 +368,7 @@
     <string name="client_profile_open_x">Open Facebook Profile Settings</string>
     <string name="client_profile_saved_toast">Profile setup saved.</string>
     <string name="client_two_fa_title">2FA Setup</string>
-    <string name="client_two_fa_isolated_note">Stored encrypted specifically for %1$s (@%2$s). Never shared with other clients.</string>
+    <string name="client_two_fa_isolated_note">Stored encrypted specifically for %1$s (UID %2$s). Never shared with other clients.</string>
     <string name="client_two_fa_open_x">Open Facebook 2FA Settings</string>
     <string name="client_two_fa_save_complete">Save &amp; Mark 2FA Complete</string>
     <string name="client_two_fa_saved_toast">Client 2FA configuration saved.</string>

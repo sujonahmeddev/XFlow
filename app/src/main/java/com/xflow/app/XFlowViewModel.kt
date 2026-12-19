@@ -282,7 +282,7 @@ class XFlowViewModel(
     hasUserNavigatedInSession = true
     val current = _uiState.value
     val normalized = UsernameNormalizer.normalize(current.effectiveUsername)
-    if (normalized.isEmpty()) {
+    if (UsernameNormalizer.validate(normalized) !is UsernameValidationResult.Valid) {
       _uiState.update {
         it.copy(
           isDrawerOpen = false,
@@ -311,7 +311,7 @@ class XFlowViewModel(
 
   fun onProfileDoubleTap(context: Context) {
     val normalized = UsernameNormalizer.normalize(_uiState.value.effectiveUsername)
-    if (normalized.isEmpty()) {
+    if (UsernameNormalizer.validate(normalized) !is UsernameValidationResult.Valid) {
       _uiState.update {
         it.copy(
           isDrawerOpen = false,
@@ -356,7 +356,7 @@ class XFlowViewModel(
           .show()
         return
       }
-      val clip = ClipData.newPlainText("X Username", handle)
+      val clip = ClipData.newPlainText("Facebook UID", handle)
       clipboard.setPrimaryClip(clip)
       Toast.makeText(context, context.getString(R.string.toast_username_copied), Toast.LENGTH_SHORT)
         .show()

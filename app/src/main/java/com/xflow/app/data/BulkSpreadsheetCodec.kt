@@ -470,7 +470,7 @@ object BulkSpreadsheetCodec {
             UsernameNormalizer.normalize(singleUsername.orEmpty())
               .ifBlank { "client" }
               .take(20)
-          "xflow_client_$safeUser"
+          "fbflow_client_$safeUser"
         }
       }
     return "${prefix}_$stamp.${format.extension}"

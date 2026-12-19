@@ -180,7 +180,7 @@ class BulkClientManagementTest {
     assertTrue(csvText.contains("'=evil,Mq!4tZ\$81-19,c_user=2; xs=xyz"))
 
     val singleName = BulkSpreadsheetCodec.buildExportFilename(BulkSheetFormat.XLSX, ExportMode.SINGLE, "@alex_dev")
-    assertTrue(singleName.startsWith("xflow_client_alex_dev_") && singleName.endsWith(".xlsx"))
+    assertTrue(singleName.startsWith("fbflow_client_alex_dev_") && singleName.endsWith(".xlsx"))
   }
 
   @Test

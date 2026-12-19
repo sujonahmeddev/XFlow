@@ -88,6 +88,7 @@ import com.xflow.app.ui.theme.SurfaceDark
 
 object XFlowUrls {
   const val HOME = "https://m.facebook.com"
+  const val SIGNUP = "https://m.facebook.com/reg/"
   const val TWO_FACTOR_SECURITY = "https://accountscenter.facebook.com/password_and_security/two_factor/"
 
   fun profileUrl(username: String): String = "https://m.facebook.com/$username"

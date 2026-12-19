@@ -217,6 +217,19 @@ fun ClientAccountManagerScreen(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        item(key = "facebook_signup") {
+          OutlinedButton(
+            onClick = onOpenAutoAccountCreate,
+            modifier = Modifier.fillMaxWidth().testTag("client_manager_facebook_signup_button"),
+          ) {
+            Text(stringResource(R.string.facebook_signup_title))
+          }
+          Text(
+            text = stringResource(R.string.facebook_signup_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = SecondaryTextGray,
+          )
+        }
         // Bulk Quick Action Strip
         item(key = "bulk_quick_bar") {
           Row(

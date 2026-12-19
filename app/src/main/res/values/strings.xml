@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">FBFlow</string>
 
+    <string name="facebook_signup_title">Create Facebook account</string>
+    <string name="facebook_signup_subtitle">Complete signup and verification yourself on Facebook.</string>
+
     <!-- Header & Navigation -->
     <string name="cd_x_logo">FBFlow logo</string>
     <string name="cd_open_drawer">Open profile navigation drawer</string>

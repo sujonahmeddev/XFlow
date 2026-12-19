@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 class FacebookNavigationTest {
   @Test fun facebookUrlsAndProfile() {
     assertEquals("https://m.facebook.com", XFlowUrls.HOME)
+    assertTrue(XFlowUrls.isAllowedInAppUrl(XFlowUrls.SIGNUP))
     assertTrue(XFlowUrls.isAllowedInAppUrl(XFlowUrls.TWO_FACTOR_SECURITY))
     assertTrue(XFlowUrls.isAllowedInAppUrl("https://www.facebook.com/profile.php?id=123"))
     assertFalse(XFlowUrls.isAllowedInAppUrl("http://facebook.com"))

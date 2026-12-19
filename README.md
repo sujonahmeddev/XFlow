@@ -4,7 +4,7 @@ FBFlow is an Android WebView client for Facebook, adapted from XFlow. It uses Ko
 
 ## Features
 
-- Facebook mobile home, profile shortcuts, and a link to Meta Accounts Center's two-factor authentication settings.
+- Facebook mobile home, profile shortcuts, a manual Facebook signup shortcut, and a link to Meta Accounts Center's two-factor authentication settings. Signup, OTP and any challenges must be completed directly by the user.
 - Client profiles, local metadata, export, and per-client TOTP entry. The user signs in and completes security setup directly with Facebook.
 - On Android 9 and later, up to 12 WebView process slots provide separate session directories. New profiles are limited to 12 slots; Android 7–8 cannot use client sessions. Legacy profiles sharing a slot cannot be switched to until duplicates are removed.
 

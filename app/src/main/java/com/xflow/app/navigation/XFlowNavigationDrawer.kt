@@ -456,6 +456,15 @@ private fun NavigationDrawerContent(
         testTag = "drawer_client_manager_item",
       )
 
+      DrawerMenuItem(
+        icon = Icons.Outlined.ManageAccounts,
+        iconTint = AccentBlue,
+        title = stringResource(R.string.facebook_signup_title),
+        subtitle = stringResource(R.string.facebook_signup_subtitle),
+        onClick = onOpenAutoAccountCreate,
+        testTag = "drawer_facebook_signup_item",
+      )
+
       Spacer(modifier = Modifier.height(8.dp))
     }
   }

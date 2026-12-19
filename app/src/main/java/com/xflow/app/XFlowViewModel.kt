@@ -422,6 +422,23 @@ class XFlowViewModel(
     }
   }
 
+  /** Open Facebook's own signup page. Verification and submission remain user-controlled. */
+  fun openFacebookSignup() {
+    hasUserNavigatedInSession = true
+    bulkWorkspace.clearRoute()
+    _uiState.update {
+      it.copy(
+        currentTab = XFlowTab.HOME,
+        isDrawerOpen = false,
+        isSettingsOpen = false,
+        isClientManagerOpen = false,
+        isClientEditorOpen = false,
+        isAutoAccountCreateOpen = false,
+      )
+    }
+    webViewController.loadUrl(XFlowUrls.SIGNUP, force = true, twoFactorContext = false)
+  }
+
   fun openAutoAccountCreate(initialMode: AutoCreateMode = AutoCreateMode.HUB) {
     defaultPasswordStore?.refreshStatus()
     accountCreationController.ensureGeneratedPassword()

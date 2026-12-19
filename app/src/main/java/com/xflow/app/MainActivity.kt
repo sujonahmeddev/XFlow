@@ -227,7 +227,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       onOpenProfile = { viewModel.onDrawerOpenProfile() },
       onOpenSettings = { viewModel.openSettings() },
       onOpenClientManager = { viewModel.openClientManager() },
-      onOpenAutoAccountCreate = { viewModel.openAutoAccountCreate() },
+      onOpenAutoAccountCreate = { viewModel.openFacebookSignup() },
     )
 
     AnimatedVisibility(
@@ -270,7 +270,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
         onFilterChange = { viewModel.bulkWorkspace.updateFilter(it) },
         onBack = { viewModel.closeClientManager() },
         onAddClient = { viewModel.openAddClient() },
-        onOpenAutoAccountCreate = { viewModel.openAutoAccountCreate() },
+        onOpenAutoAccountCreate = { viewModel.openFacebookSignup() },
         onOpenBulkImport = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_IMPORT) },
         onOpenBulkQueue = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_QUEUE) },
         onOpenBulkDashboard = { viewModel.bulkWorkspace.navigateTo(BulkOverlayRoute.BULK_DASHBOARD) },

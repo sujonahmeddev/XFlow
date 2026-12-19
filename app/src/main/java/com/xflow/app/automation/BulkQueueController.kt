@@ -262,6 +262,10 @@ class BulkQueueController(
       }
       return
     }
+    if (isDifferentItem) {
+      hasVerifiedOtpForActiveItem = false
+      cancelCooldownTimer()
+    }
     _state.update {
       it.copy(
         activeQueueItemId = item.id,
@@ -352,6 +356,12 @@ class BulkQueueController(
 
   fun openOtpForItem(item: BulkQueueItemUi) {
     val isDifferentItem = _state.value.activeQueueItemId != item.id
+    if (isDifferentItem) {
+      hasVerifiedOtpForActiveItem = false
+      awaitingSignupPageLoad = false
+      cancelPolling()
+      cancelCooldownTimer()
+    }
     _state.update {
       it.copy(
         activeQueueItemId = item.id,
@@ -460,6 +470,7 @@ class BulkQueueController(
   }
 
   private fun runAutofillPollForItem(itemId: String) {
+    if (_state.value.activeQueueItemId != itemId || !isPollingActive) return
     val repo = bulkRepository ?: return
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
@@ -478,6 +489,7 @@ class BulkQueueController(
         return@launch
       }
       val decryptedPassword = repo.decryptQueueItemPassword(itemId)
+      if (_state.value.activeQueueItemId != itemId || !isPollingActive) return@launch
       if (decryptedPassword.isNullOrEmpty()) {
         cancelPolling()
         failItem(itemId, "Could not decrypt this client's generated password.", BulkOtpStatus.REQUEST_FAILED)
@@ -515,6 +527,7 @@ class BulkQueueController(
   }
 
   private fun handleAutofillResult(itemId: String, result: AutomationInspectionResult) {
+    if (_state.value.activeQueueItemId != itemId || !isPollingActive) return
     val repo = bulkRepository ?: return
     when {
       !result.isAllowedHost -> {
@@ -671,7 +684,8 @@ class BulkQueueController(
     }
   }
 
-  private fun handleOtpResult(itemId: String, result: AutomationInspectionResult) {
+  internal fun handleOtpResult(itemId: String, result: AutomationInspectionResult) {
+    if (_state.value.activeQueueItemId != itemId) return
     val repo = bulkRepository ?: return
     when {
       !result.isAllowedHost -> {
@@ -824,7 +838,9 @@ class BulkQueueController(
 
     scope.launch {
       val password = repo.decryptQueueItemPassword(itemId) ?: return@launch
+      if (_state.value.activeQueueItemId != itemId || !hasVerifiedOtpForActiveItem) return@launch
       XAccountAutomationBridge.runPasswordAndContinueStep(webView, password) { result ->
+        if (_state.value.activeQueueItemId != itemId || !hasVerifiedOtpForActiveItem) return@runPasswordAndContinueStep
         when {
           result.looksCompleted || webViewController.isXSessionConnected() -> {
             completeActiveItemAndAdvance(itemId)

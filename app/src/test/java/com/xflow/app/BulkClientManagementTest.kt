@@ -272,6 +272,31 @@ class BulkClientManagementTest {
     assertTrue(BulkSpreadsheetCodec.encodeXlsxBytes(listOf(rows[0].copy(password = "=unsafe"))).isNotEmpty())
   }
 
+  @Test
+  fun staleOtpCallbackDoesNotAlterAnotherClient() = runBlocking {
+    val drafts = listOf("a", "b").mapIndexed { index, id ->
+      PasswordDraftItem(id, "$id@example.com", AutomationProfileDraft(displayName = id, username = id),
+        "Password${index + 1}!", "19")
+    }
+    bulkRepo.enqueueDraftBatch(drafts)
+    val items = bulkRepo.queueItemsFlow.first()
+    val controller = com.xflow.app.automation.BulkQueueController(
+      scope = this, bulkRepository = bulkRepo, clientAccountRepository = null,
+      webViewController = com.xflow.app.webview.XWebViewController(),
+    )
+    controller.openOtpForItem(items.first { it.id == "a" })
+    controller.onOtpInputChanged("123456")
+    controller.openOtpForItem(items.first { it.id == "b" })
+    assertEquals("", controller.state.value.otpInput)
+    val before = controller.state.value
+    controller.handleOtpResult("a", com.xflow.app.webview.AutomationInspectionResult(
+      isAllowedHost = true, filledOtp = true, otpVerifiedByServer = true,
+    ))
+    assertEquals(before, controller.state.value)
+    assertEquals(BulkOtpStatus.NOT_STARTED.name, bulkRepo.getQueueItemEntity("a")!!.otpStatus)
+    assertEquals(BulkOtpStatus.NOT_STARTED.name, bulkRepo.getQueueItemEntity("b")!!.otpStatus)
+  }
+
   private fun waitForMainCondition(
     timeoutMillis: Long = 5_000L,
     description: () -> String = { "" },

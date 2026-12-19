@@ -45,6 +45,20 @@ jobs:
         continue-on-error: true
         run: ./gradlew :app:testDebugUnitTest
 
+      - name: Summarize full unit tests
+        if: always()
+        run: |
+          python3 - <<'PYCODE'
+          import glob, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for name in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml'):
+              root = ET.parse(name).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, '0'))
+          message = 'Full unit tests: ' + ', '.join(f'{k}={v}' for k,v in totals.items())
+          print('::notice::' + message)
+          PYCODE
+
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,802 @@
+package com.xflow.app.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.xflow.app.R
+import com.xflow.app.data.AccountCreationError
+import com.xflow.app.data.AccountCreationStage
+import com.xflow.app.data.AccountCreationUiState
+import com.xflow.app.data.DefaultPasswordStatus
+import com.xflow.app.ui.theme.AccentBlue
+import com.xflow.app.ui.theme.AmoledBlack
+import com.xflow.app.ui.theme.DividerSubtle
+import com.xflow.app.ui.theme.ErrorRed
+import com.xflow.app.ui.theme.HeaderBackground
+import com.xflow.app.ui.theme.PrimaryTextWhite
+import com.xflow.app.ui.theme.SecondarySurfaceDark
+import com.xflow.app.ui.theme.SecondaryTextGray
+import com.xflow.app.ui.theme.SuccessGreen
+import com.xflow.app.ui.theme.SurfaceDark
+
+@Composable
+fun AutoAccountCreateScreen(
+  state: AccountCreationUiState,
+  defaultPasswordStatus: DefaultPasswordStatus,
+  onBack: () -> Unit,
+  onEditDefaultPassword: () -> Unit,
+  onEmailChange: (String) -> Unit,
+  onOtpChange: (String) -> Unit,
+  onDisplayNameChange: (String) -> Unit,
+  onUsernameChange: (String) -> Unit,
+  onRegenerateProfile: () -> Unit,
+  onStartCreation: () -> Unit,
+  onVerifyOtp: () -> Unit,
+  onApplyPasswordAndContinue: () -> Unit,
+  onCheckOrResume: () -> Unit,
+  onOpenLiveWebView: () -> Unit,
+  onAddToClientManager: () -> Unit,
+  onResetFlow: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BackHandler(onBack = onBack)
+
+  val animatedProgress by
+    animateFloatAsState(
+      targetValue = state.stage.progress,
+      animationSpec = tween(durationMillis = 280),
+      label = "autoCreateProgress",
+    )
+
+  val fieldColors =
+    OutlinedTextFieldDefaults.colors(
+      focusedBorderColor = AccentBlue,
+      unfocusedBorderColor = DividerSubtle,
+      errorBorderColor = ErrorRed,
+      focusedTextColor = PrimaryTextWhite,
+      unfocusedTextColor = PrimaryTextWhite,
+      focusedContainerColor = SecondarySurfaceDark,
+      unfocusedContainerColor = SecondarySurfaceDark,
+      cursorColor = AccentBlue,
+      focusedLabelColor = AccentBlue,
+      unfocusedLabelColor = SecondaryTextGray,
+    )
+
+  Column(
+    modifier = modifier.fillMaxSize().background(AmoledBlack).testTag("auto_create_screen"),
+  ) {
+    Surface(color = HeaderBackground, modifier = Modifier.fillMaxWidth()) {
+      Column {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .windowInsetsPadding(WindowInsets.statusBars)
+              .height(56.dp)
+              .padding(horizontal = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier.testTag("auto_create_back_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = stringResource(R.string.cd_back),
+              tint = PrimaryTextWhite,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+          Icon(
+            imageVector = Icons.Filled.Bolt,
+            contentDescription = null,
+            tint = AccentBlue,
+            modifier = Modifier.size(22.dp),
+          )
+          Text(
+            text = stringResource(R.string.auto_create_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = PrimaryTextWhite,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 6.dp).testTag("auto_create_title"),
+          )
+        }
+        HorizontalDivider(thickness = 1.dp, color = DividerSubtle)
+      }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.auto_create_subtitle),
+          style = MaterialTheme.typography.bodySmall,
+          color = SecondaryTextGray,
+        )
+
+        // Default Password Status Card + Edit Shortcut
+        DefaultPasswordStatusCard(
+          status = defaultPasswordStatus,
+          onEditClick = onEditDefaultPassword,
+        )
+
+        // Creation Status & Step Progress Indicator
+        CreationStatusCard(
+          state = state,
+          animatedProgress = animatedProgress,
+        )
+
+        // Error Banner
+        AnimatedVisibility(
+          visible = state.error != null,
+          enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+          exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+        ) {
+          state.error?.let { err ->
+            ErrorBannerCard(error = err)
+          }
+        }
+
+        // Success Banner with Add to Client Account Manager CTA
+        AnimatedVisibility(
+          visible = state.stage == AccountCreationStage.COMPLETED,
+          enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+          exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+        ) {
+          SuccessBannerCard(
+            onAddToClientManager = onAddToClientManager,
+            onStartNew = onResetFlow,
+          )
+        }
+
+        // Email & OTP Manual Verification Card
+        Surface(
+          color = SurfaceDark,
+          shape = RoundedCornerShape(18.dp),
+          border = BorderStroke(1.dp, DividerSubtle),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Email,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                text = stringResource(R.string.auto_create_email_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = PrimaryTextWhite,
+              )
+            }
+
+            OutlinedTextField(
+              value = state.email,
+              onValueChange = onEmailChange,
+              label = { Text(stringResource(R.string.auto_create_email_label)) },
+              placeholder = { Text(stringResource(R.string.auto_create_email_placeholder)) },
+              supportingText = {
+                Text(
+                  text = stringResource(R.string.auto_create_email_helper),
+                  color = SecondaryTextGray,
+                )
+              },
+              isError = state.emailError,
+              singleLine = true,
+              keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("auto_create_email_input"),
+            )
+
+            OutlinedTextField(
+              value = state.otpCode,
+              onValueChange = onOtpChange,
+              label = { Text(stringResource(R.string.auto_create_otp_label)) },
+              placeholder = { Text(stringResource(R.string.auto_create_otp_placeholder)) },
+              isError = state.otpError,
+              singleLine = true,
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Outlined.Key,
+                  contentDescription = null,
+                  tint = SecondaryTextGray,
+                  modifier = Modifier.size(20.dp),
+                )
+              },
+              keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("auto_create_otp_input"),
+            )
+
+            OutlinedButton(
+              onClick = onVerifyOtp,
+              enabled = !state.isBusy,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, AccentBlue),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auto_create_verify_otp_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.VerifiedUser,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.size(8.dp))
+              Text(
+                text = stringResource(R.string.auto_create_verify_otp_button),
+                style = MaterialTheme.typography.titleSmall,
+                color = AccentBlue,
+              )
+            }
+          }
+        }
+
+        // Editable Profile Auto-Fill Card
+        Surface(
+          color = SurfaceDark,
+          shape = RoundedCornerShape(18.dp),
+          border = BorderStroke(1.dp, DividerSubtle),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = stringResource(R.string.auto_create_profile_card_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = PrimaryTextWhite,
+              )
+              TextButton(
+                onClick = onRegenerateProfile,
+                enabled = !state.isBusy,
+                modifier = Modifier.testTag("auto_create_regenerate_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Refresh,
+                  contentDescription = null,
+                  tint = AccentBlue,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(
+                  text = stringResource(R.string.auto_create_profile_regenerate),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = AccentBlue,
+                )
+              }
+            }
+
+            OutlinedTextField(
+              value = state.profileDraft.displayName,
+              onValueChange = onDisplayNameChange,
+              label = { Text(stringResource(R.string.auto_create_field_display_name)) },
+              singleLine = true,
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("auto_create_name_input"),
+            )
+
+            OutlinedTextField(
+              value = state.profileDraft.username,
+              onValueChange = onUsernameChange,
+              label = { Text(stringResource(R.string.auto_create_field_username)) },
+              singleLine = true,
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("auto_create_username_input"),
+            )
+
+            Text(
+              text =
+                stringResource(
+                  R.string.auto_create_field_birth_date,
+                  state.profileDraft.formattedBirthDate,
+                ),
+              style = MaterialTheme.typography.bodySmall,
+              color = SecondaryTextGray,
+              modifier = Modifier.testTag("auto_create_birthdate_text"),
+            )
+          }
+        }
+
+        // Primary Start Button
+        Button(
+          onClick = onStartCreation,
+          enabled = !state.isBusy,
+          colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().height(52.dp).testTag("auto_create_start_button"),
+        ) {
+          if (state.isBusy) {
+            CircularProgressIndicator(
+              color = PrimaryTextWhite,
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(20.dp),
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Filled.Bolt,
+              contentDescription = null,
+              tint = PrimaryTextWhite,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+          Spacer(modifier = Modifier.size(8.dp))
+          Text(
+            text = stringResource(R.string.auto_create_start_button),
+            style = MaterialTheme.typography.titleSmall,
+            color = PrimaryTextWhite,
+          )
+        }
+
+        // Secondary guided actions when signup flow is active or verification is needed
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedButton(
+            onClick = onOpenLiveWebView,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, DividerSubtle),
+            modifier =
+              Modifier.weight(1f).height(48.dp).testTag("auto_create_open_webview_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.OpenInBrowser,
+              contentDescription = null,
+              tint = PrimaryTextWhite,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+              text = stringResource(R.string.auto_create_open_webview_button),
+              style = MaterialTheme.typography.labelMedium,
+              color = PrimaryTextWhite,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          OutlinedButton(
+            onClick = onCheckOrResume,
+            enabled = !state.isBusy,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, DividerSubtle),
+            modifier = Modifier.weight(1f).height(48.dp).testTag("auto_create_resume_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Security,
+              contentDescription = null,
+              tint = AccentBlue,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+              text = stringResource(R.string.auto_create_resume_check_button),
+              style = MaterialTheme.typography.labelMedium,
+              color = AccentBlue,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+
+        if (
+          state.stage == AccountCreationStage.COMPLETING_ACCOUNT ||
+            state.stage == AccountCreationStage.VERIFICATION_REQUIRED ||
+            state.stage == AccountCreationStage.AWAITING_EMAIL_OTP
+        ) {
+          OutlinedButton(
+            onClick = onApplyPasswordAndContinue,
+            enabled = !state.isBusy,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.7f)),
+            modifier =
+              Modifier.fillMaxWidth().height(48.dp).testTag("auto_create_apply_password_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Lock,
+              contentDescription = null,
+              tint = SuccessGreen,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(
+              text = stringResource(R.string.auto_create_apply_password_button),
+              style = MaterialTheme.typography.labelMedium,
+              color = SuccessGreen,
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+    }
+  }
+}
+
+@Composable
+private fun DefaultPasswordStatusCard(
+  status: DefaultPasswordStatus,
+  onEditClick: () -> Unit,
+) {
+  Surface(
+    color = SurfaceDark,
+    shape = RoundedCornerShape(18.dp),
+    border =
+      BorderStroke(
+        width = 1.dp,
+        color = if (status.isConfigured) SuccessGreen.copy(alpha = 0.6f) else ErrorRed.copy(alpha = 0.55f),
+      ),
+    modifier = Modifier.fillMaxWidth().testTag("auto_create_password_status_card"),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        color =
+          if (status.isConfigured) SuccessGreen.copy(alpha = 0.16f)
+          else ErrorRed.copy(alpha = 0.16f),
+        shape = CircleShape,
+        modifier = Modifier.size(42.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Outlined.Lock,
+            contentDescription = null,
+            tint = if (status.isConfigured) SuccessGreen else ErrorRed,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+      }
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = stringResource(R.string.auto_create_password_status_title),
+          style = MaterialTheme.typography.titleSmall,
+          color = PrimaryTextWhite,
+        )
+        Text(
+          text =
+            if (status.isConfigured) {
+              stringResource(R.string.auto_create_password_configured)
+            } else {
+              stringResource(R.string.auto_create_password_missing)
+            },
+          style = MaterialTheme.typography.bodySmall,
+          color = if (status.isConfigured) SuccessGreen else SecondaryTextGray,
+          modifier = Modifier.testTag("auto_create_password_status_text"),
+        )
+      }
+      OutlinedButton(
+        onClick = onEditClick,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, AccentBlue),
+        modifier = Modifier.testTag("auto_create_password_edit_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.Edit,
+          contentDescription = null,
+          tint = AccentBlue,
+          modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.size(4.dp))
+        Text(
+          text =
+            stringResource(
+              if (status.isConfigured) R.string.auto_create_password_edit
+              else R.string.auto_create_password_add,
+            ),
+          style = MaterialTheme.typography.labelMedium,
+          color = AccentBlue,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun CreationStatusCard(
+  state: AccountCreationUiState,
+  animatedProgress: Float,
+) {
+  val stageText =
+    when (state.stage) {
+      AccountCreationStage.IDLE -> stringResource(R.string.auto_create_stage_idle)
+      AccountCreationStage.CHECKING_PREREQUISITES -> stringResource(R.string.auto_create_stage_checking)
+      AccountCreationStage.OPENING_SIGNUP -> stringResource(R.string.auto_create_stage_opening)
+      AccountCreationStage.AUTOFILLING_DETAILS -> stringResource(R.string.auto_create_stage_autofilling)
+      AccountCreationStage.AWAITING_EMAIL_OTP -> stringResource(R.string.auto_create_stage_awaiting_otp)
+      AccountCreationStage.VERIFYING_OTP -> stringResource(R.string.auto_create_stage_verifying_otp)
+      AccountCreationStage.VERIFICATION_REQUIRED ->
+        stringResource(R.string.auto_create_stage_verification_required)
+      AccountCreationStage.COMPLETING_ACCOUNT -> stringResource(R.string.auto_create_stage_completing)
+      AccountCreationStage.COMPLETED -> stringResource(R.string.auto_create_stage_completed)
+      AccountCreationStage.ERROR ->
+        state.statusMessage.ifBlank {
+          when (val err = state.error) {
+            AccountCreationError.DefaultPasswordMissing ->
+              stringResource(R.string.auto_create_error_password_missing)
+            AccountCreationError.EmailEmpty -> stringResource(R.string.auto_create_error_email_empty)
+            AccountCreationError.EmailInvalid -> stringResource(R.string.auto_create_error_email_invalid)
+            AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
+            AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
+            AccountCreationError.NetworkError -> stringResource(R.string.auto_create_error_network)
+            AccountCreationError.FormElementNotFound ->
+              stringResource(R.string.auto_create_error_form_not_found)
+            AccountCreationError.VerificationPending ->
+              stringResource(R.string.auto_create_error_verification_pending)
+            is AccountCreationError.CreationFailed ->
+              stringResource(R.string.auto_create_error_creation_failed, err.detail)
+            null -> stringResource(R.string.auto_create_stage_idle)
+          }
+        }
+    }
+
+  Surface(
+    color = SurfaceDark,
+    shape = RoundedCornerShape(18.dp),
+    border = BorderStroke(1.dp, DividerSubtle),
+    modifier = Modifier.fillMaxWidth().testTag("auto_create_status_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = stringResource(R.string.auto_create_status_card_title),
+          style = MaterialTheme.typography.titleSmall,
+          color = PrimaryTextWhite,
+        )
+        if (state.stage.stepIndex > 0) {
+          Surface(color = SecondarySurfaceDark, shape = RoundedCornerShape(8.dp)) {
+            Text(
+              text = stringResource(R.string.auto_create_step_counter, state.stage.stepIndex, 7),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = if (state.stage == AccountCreationStage.COMPLETED) SuccessGreen else AccentBlue,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+
+      LinearProgressIndicator(
+        progress = { animatedProgress },
+        color = if (state.stage == AccountCreationStage.COMPLETED) SuccessGreen else AccentBlue,
+        trackColor = SecondarySurfaceDark,
+        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)).testTag("auto_create_progress"),
+      )
+
+      Text(
+        text = state.statusMessage.ifBlank { stageText },
+        style = MaterialTheme.typography.bodySmall,
+        color = PrimaryTextWhite,
+        modifier = Modifier.testTag("auto_create_status_text"),
+      )
+
+      if (state.filledFieldsSummary.isNotEmpty()) {
+        Text(
+          text =
+            stringResource(
+              R.string.auto_create_filled_fields,
+              state.filledFieldsSummary.joinToString(", "),
+            ),
+          style = MaterialTheme.typography.labelSmall,
+          color = SuccessGreen,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ErrorBannerCard(error: AccountCreationError) {
+  val message =
+    when (error) {
+      AccountCreationError.DefaultPasswordMissing ->
+        stringResource(R.string.auto_create_error_password_missing)
+      AccountCreationError.EmailEmpty -> stringResource(R.string.auto_create_error_email_empty)
+      AccountCreationError.EmailInvalid -> stringResource(R.string.auto_create_error_email_invalid)
+      AccountCreationError.OtpEmpty -> stringResource(R.string.auto_create_error_otp_empty)
+      AccountCreationError.OtpInvalid -> stringResource(R.string.auto_create_error_otp_invalid)
+      AccountCreationError.NetworkError -> stringResource(R.string.auto_create_error_network)
+      AccountCreationError.FormElementNotFound ->
+        stringResource(R.string.auto_create_error_form_not_found)
+      AccountCreationError.VerificationPending ->
+        stringResource(R.string.auto_create_error_verification_pending)
+      is AccountCreationError.CreationFailed ->
+        stringResource(R.string.auto_create_error_creation_failed, error.detail)
+    }
+
+  Surface(
+    color = ErrorRed.copy(alpha = 0.14f),
+    shape = RoundedCornerShape(14.dp),
+    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.5f)),
+    modifier = Modifier.fillMaxWidth().testTag("auto_create_error_banner"),
+  ) {
+    Row(
+      modifier = Modifier.padding(14.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.Top,
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.ErrorOutline,
+        contentDescription = null,
+        tint = ErrorRed,
+        modifier = Modifier.size(20.dp),
+      )
+      Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = PrimaryTextWhite,
+      )
+    }
+  }
+}
+
+@Composable
+private fun SuccessBannerCard(
+  onAddToClientManager: () -> Unit,
+  onStartNew: () -> Unit,
+) {
+  Surface(
+    color = SuccessGreen.copy(alpha = 0.14f),
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.55f)),
+    modifier = Modifier.fillMaxWidth().testTag("auto_create_success_banner"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.CheckCircle,
+          contentDescription = null,
+          tint = SuccessGreen,
+          modifier = Modifier.size(22.dp),
+        )
+        Text(
+          text = stringResource(R.string.auto_create_success_title),
+          style = MaterialTheme.typography.titleSmall,
+          color = PrimaryTextWhite,
+        )
+      }
+      Text(
+        text = stringResource(R.string.auto_create_success_message),
+        style = MaterialTheme.typography.bodySmall,
+        color = SecondaryTextGray,
+      )
+      Button(
+        onClick = onAddToClientManager,
+        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auto_create_add_client_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.PersonAdd,
+          contentDescription = null,
+          tint = PrimaryTextWhite,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+          text = stringResource(R.string.auto_create_add_client_button),
+          style = MaterialTheme.typography.titleSmall,
+          color = PrimaryTextWhite,
+        )
+      }
+      TextButton(
+        onClick = onStartNew,
+        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("auto_create_restart_button"),
+      ) {
+        Text(
+          text = stringResource(R.string.auto_create_restart_button),
+          style = MaterialTheme.typography.labelMedium,
+          color = PrimaryTextWhite,
+        )
+      }
+    }
+  }
+}

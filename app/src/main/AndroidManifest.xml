@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".XFlowApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.XFlow"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.XFlow"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".ClientSlot1Activity" android:process=":client_1" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot2Activity" android:process=":client_2" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot3Activity" android:process=":client_3" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot4Activity" android:process=":client_4" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot5Activity" android:process=":client_5" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot6Activity" android:process=":client_6" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot7Activity" android:process=":client_7" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot8Activity" android:process=":client_8" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot9Activity" android:process=":client_9" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot10Activity" android:process=":client_10" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot11Activity" android:process=":client_11" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ClientSlot12Activity" android:process=":client_12" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:theme="@style/Theme.XFlow" android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>

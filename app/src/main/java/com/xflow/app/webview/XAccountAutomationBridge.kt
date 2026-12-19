@@ -1,0 +1,497 @@
+package com.xflow.app.webview
+
+import android.net.Uri
+import android.webkit.WebView
+import com.xflow.app.data.AutomationProfileDraft
+import org.json.JSONObject
+
+data class AutomationInspectionResult(
+  val isAllowedHost: Boolean = false,
+  val url: String = "",
+  val foundAnyField: Boolean = false,
+  val filledName: Boolean = false,
+  val filledEmail: Boolean = false,
+  val filledUsername: Boolean = false,
+  val filledBirthDate: Boolean = false,
+  val filledPassword: Boolean = false,
+  val filledOtp: Boolean = false,
+  val clickedPrimaryAction: Boolean = false,
+  val hasOtpField: Boolean = false,
+  val hasPasswordField: Boolean = false,
+  val hasCaptchaChallenge: Boolean = false,
+  val pageErrorText: String = "",
+  val looksCompleted: Boolean = false,
+)
+
+/**
+ * Strictly domain-scoped DOM automation helper for official X account creation forms.
+ * - Verifies HTTPS + x.com/twitter.com host before inspecting or filling ANY form field.
+ * - Uses JSONObject.quote() for every dynamic parameter to eliminate JS string breakout/injection.
+ * - Uses native input value setters + synthetic input/change events for SPA/React compatibility.
+ * - Never logs passwords or OTP values, and never attempts to bypass CAPTCHA/verification challenges.
+ */
+object XAccountAutomationBridge {
+
+  const val X_SIGNUP_URL = "https://x.com/i/flow/signup"
+
+  fun isTrustedAccountHost(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val uri = Uri.parse(url)
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "https") return false
+    val host = uri.host?.lowercase() ?: return false
+    return host == "x.com" ||
+      host.endsWith(".x.com") ||
+      host == "twitter.com" ||
+      host.endsWith(".twitter.com")
+  }
+
+  fun runDetailsAutofill(
+    webView: WebView,
+    profile: AutomationProfileDraft,
+    email: String,
+    defaultPassword: String?,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(AutomationInspectionResult(isAllowedHost = false, url = webView.url.orEmpty()))
+      return
+    }
+    val script =
+      buildAutofillDetailsScript(
+        displayName = profile.displayName.trim(),
+        email = email.trim(),
+        username = profile.normalizedUsername,
+        birthYear = profile.birthYear,
+        birthMonth = profile.birthMonth,
+        birthDay = profile.birthDay,
+        defaultPassword = defaultPassword.orEmpty(),
+      )
+    evaluateInspectionScript(webView, script, onResult)
+  }
+
+  fun runOtpSubmission(
+    webView: WebView,
+    otpCode: String,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(AutomationInspectionResult(isAllowedHost = false, url = webView.url.orEmpty()))
+      return
+    }
+    val script = buildOtpSubmitScript(otpCode.trim())
+    evaluateInspectionScript(webView, script, onResult)
+  }
+
+  fun runPasswordAndContinueStep(
+    webView: WebView,
+    defaultPassword: String,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(AutomationInspectionResult(isAllowedHost = false, url = webView.url.orEmpty()))
+      return
+    }
+    val script = buildPasswordStepScript(defaultPassword)
+    evaluateInspectionScript(webView, script, onResult)
+  }
+
+  fun inspectCurrentPage(
+    webView: WebView,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    if (!isTrustedAccountHost(webView.url)) {
+      onResult(AutomationInspectionResult(isAllowedHost = false, url = webView.url.orEmpty()))
+      return
+    }
+    evaluateInspectionScript(webView, buildPageInspectScript(), onResult)
+  }
+
+  private fun evaluateInspectionScript(
+    webView: WebView,
+    script: String,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    try {
+      webView.evaluateJavascript(script) { rawResult ->
+        onResult(parseInspectionResult(rawResult))
+      }
+    } catch (_: Exception) {
+      onResult(AutomationInspectionResult(isAllowedHost = isTrustedAccountHost(webView.url), url = webView.url.orEmpty()))
+    }
+  }
+
+  internal fun parseInspectionResult(rawResult: String?): AutomationInspectionResult {
+    if (rawResult.isNullOrBlank() || rawResult == "null") {
+      return AutomationInspectionResult()
+    }
+    return try {
+      // evaluateJavascript returns a JSON-encoded string literal for string return values
+      val decoded =
+        if (rawResult.startsWith("\"") && rawResult.endsWith("\"")) {
+          JSONObject("{\"v\":$rawResult}").getString("v")
+        } else {
+          rawResult
+        }
+      val json = JSONObject(decoded)
+      AutomationInspectionResult(
+        isAllowedHost = json.optBoolean("isAllowedHost", false),
+        url = json.optString("url"),
+        foundAnyField = json.optBoolean("foundAnyField", false),
+        filledName = json.optBoolean("filledName", false),
+        filledEmail = json.optBoolean("filledEmail", false),
+        filledUsername = json.optBoolean("filledUsername", false),
+        filledBirthDate = json.optBoolean("filledBirthDate", false),
+        filledPassword = json.optBoolean("filledPassword", false),
+        filledOtp = json.optBoolean("filledOtp", false),
+        clickedPrimaryAction = json.optBoolean("clickedPrimaryAction", false),
+        hasOtpField = json.optBoolean("hasOtpField", false),
+        hasPasswordField = json.optBoolean("hasPasswordField", false),
+        hasCaptchaChallenge = json.optBoolean("hasCaptchaChallenge", false),
+        pageErrorText = json.optString("pageErrorText"),
+        looksCompleted = json.optBoolean("looksCompleted", false),
+      )
+    } catch (_: Exception) {
+      AutomationInspectionResult()
+    }
+  }
+
+  private fun commonHelpersJs(): String =
+    """
+    var host = (window.location.hostname || '').toLowerCase();
+    var isTrusted = window.location.protocol === 'https:' && (
+      host === 'x.com' || host.endsWith('.x.com') ||
+      host === 'twitter.com' || host.endsWith('.twitter.com')
+    );
+    var res = {
+      isAllowedHost: isTrusted,
+      url: String(window.location.href || ''),
+      foundAnyField: false,
+      filledName: false,
+      filledEmail: false,
+      filledUsername: false,
+      filledBirthDate: false,
+      filledPassword: false,
+      filledOtp: false,
+      clickedPrimaryAction: false,
+      hasOtpField: false,
+      hasPasswordField: false,
+      hasCaptchaChallenge: false,
+      pageErrorText: '',
+      looksCompleted: false
+    };
+    if (!isTrusted) { return JSON.stringify(res); }
+
+    function isVisible(el) {
+      if (!el) return false;
+      var style = window.getComputedStyle(el);
+      if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    function setNativeValue(el, value) {
+      if (!el || value === undefined || value === null) return false;
+      var proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) {
+        desc.set.call(el, String(value));
+      } else {
+        el.value = String(value);
+      }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+
+    function detectCaptcha() {
+      var frames = Array.prototype.slice.call(document.querySelectorAll('iframe'));
+      for (var i = 0; i < frames.length; i++) {
+        var src = String(frames[i].src || '').toLowerCase();
+        if (src.indexOf('arkoselabs') !== -1 || src.indexOf('funcaptcha') !== -1 ||
+            src.indexOf('recaptcha') !== -1 || src.indexOf('hcaptcha') !== -1 ||
+            src.indexOf('challenges.cloudflare') !== -1) {
+          return true;
+        }
+      }
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      if (bodyText.indexOf('authenticate your account') !== -1 && bodyText.indexOf('puzzle') !== -1) {
+        return true;
+      }
+      if (bodyText.indexOf('confirm you are human') !== -1 || bodyText.indexOf('i am not a robot') !== -1) {
+        return true;
+      }
+      return false;
+    }
+
+    function detectErrorText() {
+      var alerts = Array.prototype.slice.call(document.querySelectorAll('[role="alert"], [data-testid="toast"]'));
+      for (var i = 0; i < alerts.length; i++) {
+        if (isVisible(alerts[i])) {
+          var t = String(alerts[i].innerText || '').trim();
+          if (t.length > 0 && t.length < 240) return t;
+        }
+      }
+      return '';
+    }
+
+    function clickCreateIfNeeded() {
+      var candidates = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"]'));
+      for (var i = 0; i < candidates.length; i++) {
+        var btn = candidates[i];
+        if (!isVisible(btn) || btn.disabled) continue;
+        var label = String(btn.innerText || btn.getAttribute('aria-label') || '').trim().toLowerCase();
+        if (label === 'create account') {
+          btn.click();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function clickPrimaryButton(keywords) {
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"]'));
+      for (var i = 0; i < buttons.length; i++) {
+        var btn = buttons[i];
+        if (!isVisible(btn) || btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+        var label = String(btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim().toLowerCase();
+        for (var k = 0; k < keywords.length; k++) {
+          if (label === keywords[k] || label.indexOf(keywords[k]) === 0) {
+            btn.click();
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function hasOtpInput() {
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        var el = inputs[i];
+        if (!isVisible(el)) continue;
+        var name = String(el.name || '').toLowerCase();
+        var ac = String(el.autocomplete || '').toLowerCase();
+        var testId = String(el.getAttribute('data-testid') || '').toLowerCase();
+        var label = String(el.getAttribute('aria-label') || '').toLowerCase();
+        if (ac === 'one-time-code' || name.indexOf('verif') !== -1 || name.indexOf('otp') !== -1 ||
+            name.indexOf('code') !== -1 || testId.indexOf('ocfentertexttextinput') !== -1 ||
+            label.indexOf('verification code') !== -1 || label.indexOf('confirmation code') !== -1) {
+          return el;
+        }
+      }
+      return null;
+    }
+
+    function hasPasswordInput() {
+      var el = document.querySelector('input[type="password"]');
+      return (el && isVisible(el)) ? el : null;
+    }
+    """.trimIndent()
+
+  private fun buildAutofillDetailsScript(
+    displayName: String,
+    email: String,
+    username: String,
+    birthYear: Int,
+    birthMonth: Int,
+    birthDay: Int,
+    defaultPassword: String,
+  ): String {
+    val qName = JSONObject.quote(displayName)
+    val qEmail = JSONObject.quote(email)
+    val qUser = JSONObject.quote(username)
+    val qPass = JSONObject.quote(defaultPassword)
+    val monthNames =
+      listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      )
+    val qMonthName = JSONObject.quote(monthNames.getOrElse(birthMonth - 1) { "May" })
+
+    return """
+      (function() {
+        ${commonHelpersJs()}
+        res.hasCaptchaChallenge = detectCaptcha();
+        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+
+        var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+        var visibleName = null, visibleEmail = null, visibleUsername = null;
+        for (var i = 0; i < inputs.length; i++) {
+          var inp = inputs[i];
+          if (!isVisible(inp)) continue;
+          var nm = String(inp.name || '').toLowerCase();
+          var tp = String(inp.type || '').toLowerCase();
+          var ac = String(inp.autocomplete || '').toLowerCase();
+          var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
+          if (nm === 'name' || ac === 'name' || al === 'name') {
+            visibleName = inp;
+          } else if (tp === 'email' || nm === 'email' || ac === 'email' || al.indexOf('email') !== -1) {
+            visibleEmail = inp;
+          } else if (nm === 'username' || ac === 'username' || al.indexOf('username') !== -1) {
+            visibleUsername = inp;
+          }
+        }
+
+        // If landing screen shows "Use email instead", click it to reveal email field
+        if (!visibleEmail && visibleName) {
+          var emailToggle = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], span'));
+          for (var t = 0; t < emailToggle.length; t++) {
+            var txt = String(emailToggle[t].innerText || '').trim().toLowerCase();
+            if (txt === 'use email instead' && isVisible(emailToggle[t])) {
+              emailToggle[t].click();
+              break;
+            }
+          }
+        }
+
+        if (visibleName && $qName.length > 0) {
+          res.filledName = setNativeValue(visibleName, $qName);
+          res.foundAnyField = true;
+        }
+        if (visibleEmail && $qEmail.length > 0) {
+          res.filledEmail = setNativeValue(visibleEmail, $qEmail);
+          res.foundAnyField = true;
+        }
+        if (visibleUsername && $qUser.length > 0) {
+          res.filledUsername = setNativeValue(visibleUsername, $qUser);
+          res.foundAnyField = true;
+        }
+
+        var selects = Array.prototype.slice.call(document.querySelectorAll('select'));
+        var filledSelects = 0;
+        for (var s = 0; s < selects.length; s++) {
+          var sel = selects[s];
+          if (!isVisible(sel)) continue;
+          var label = String(sel.getAttribute('aria-label') || sel.id || sel.name || '').toLowerCase();
+          var opts = Array.prototype.slice.call(sel.options || []);
+          var targetVal = null;
+          if (label.indexOf('month') !== -1) {
+            for (var m = 0; m < opts.length; m++) {
+              if (opts[m].value === String($birthMonth) || String(opts[m].text).toLowerCase() === $qMonthName.toLowerCase()) {
+                targetVal = opts[m].value;
+                break;
+              }
+            }
+          } else if (label.indexOf('day') !== -1) {
+            for (var d = 0; d < opts.length; d++) {
+              if (opts[d].value === String($birthDay) || String(opts[d].text).trim() === String($birthDay)) {
+                targetVal = opts[d].value;
+                break;
+              }
+            }
+          } else if (label.indexOf('year') !== -1) {
+            for (var y = 0; y < opts.length; y++) {
+              if (opts[y].value === String($birthYear) || String(opts[y].text).trim() === String($birthYear)) {
+                targetVal = opts[y].value;
+                break;
+              }
+            }
+          }
+          if (targetVal !== null && setNativeValue(sel, targetVal)) {
+            filledSelects++;
+          }
+        }
+        if (filledSelects > 0) {
+          res.filledBirthDate = true;
+          res.foundAnyField = true;
+        }
+
+        var pwInput = hasPasswordInput();
+        if (pwInput) {
+          res.hasPasswordField = true;
+          res.foundAnyField = true;
+          if ($qPass.length > 0) {
+            res.filledPassword = setNativeValue(pwInput, $qPass);
+          }
+        }
+
+        var otpEl = hasOtpInput();
+        if (otpEl) {
+          res.hasOtpField = true;
+          res.foundAnyField = true;
+        }
+
+        if (!res.foundAnyField) {
+          if (clickCreateIfNeeded()) {
+            res.clickedPrimaryAction = true;
+          }
+        }
+
+        var path = String(window.location.pathname || '').toLowerCase();
+        if (path === '/home' || path === '/home/') {
+          res.looksCompleted = true;
+        }
+        res.pageErrorText = detectErrorText();
+        return JSON.stringify(res);
+      })();
+    """.trimIndent()
+  }
+
+  private fun buildOtpSubmitScript(otpCode: String): String {
+    val qOtp = JSONObject.quote(otpCode)
+    return """
+      (function() {
+        ${commonHelpersJs()}
+        res.hasCaptchaChallenge = detectCaptcha();
+        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+
+        var otpEl = hasOtpInput();
+        if (otpEl) {
+          res.hasOtpField = true;
+          res.foundAnyField = true;
+          res.filledOtp = setNativeValue(otpEl, $qOtp);
+          res.clickedPrimaryAction = clickPrimaryButton(['next', 'verify', 'continue', 'submit']);
+        }
+        res.pageErrorText = detectErrorText();
+        return JSON.stringify(res);
+      })();
+    """.trimIndent()
+  }
+
+  private fun buildPasswordStepScript(defaultPassword: String): String {
+    val qPass = JSONObject.quote(defaultPassword)
+    return """
+      (function() {
+        ${commonHelpersJs()}
+        res.hasCaptchaChallenge = detectCaptcha();
+        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+
+        var pwInput = hasPasswordInput();
+        if (pwInput) {
+          res.hasPasswordField = true;
+          res.foundAnyField = true;
+          if ($qPass.length > 0) {
+            res.filledPassword = setNativeValue(pwInput, $qPass);
+            res.clickedPrimaryAction = clickPrimaryButton(['next', 'sign up', 'continue', 'done']);
+          }
+        } else {
+          res.clickedPrimaryAction = clickPrimaryButton(['next', 'continue', 'skip for now']);
+        }
+        var path = String(window.location.pathname || '').toLowerCase();
+        if (path === '/home' || path === '/home/') {
+          res.looksCompleted = true;
+        }
+        res.pageErrorText = detectErrorText();
+        return JSON.stringify(res);
+      })();
+    """.trimIndent()
+  }
+
+  private fun buildPageInspectScript(): String =
+    """
+      (function() {
+        ${commonHelpersJs()}
+        res.hasCaptchaChallenge = detectCaptcha();
+        res.hasOtpField = hasOtpInput() !== null;
+        res.hasPasswordField = hasPasswordInput() !== null;
+        res.foundAnyField = res.hasOtpField || res.hasPasswordField || document.querySelectorAll('input').length > 0;
+        var path = String(window.location.pathname || '').toLowerCase();
+        if (path === '/home' || path === '/home/') {
+          res.looksCompleted = true;
+        }
+        res.pageErrorText = detectErrorText();
+        return JSON.stringify(res);
+      })();
+    """.trimIndent()
+}

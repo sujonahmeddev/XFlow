@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XFlow</string>
+
+    <!-- Header & Navigation -->
+    <string name="cd_x_logo">XFlow logo</string>
+    <string name="cd_open_drawer">Open profile navigation drawer</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_two_factor">2FA</string>
+    <string name="nav_profile">Profile</string>
+    <string name="cd_nav_home">Home feed (tap to open, double-tap to reload)</string>
+    <string name="cd_nav_two_factor">Two-factor authentication security settings</string>
+    <string name="cd_nav_profile">Profile (tap to open, double-tap to copy username)</string>
+
+    <!-- Navigation Drawer -->
+    <string name="drawer_close_cd">Close navigation drawer</string>
+    <string name="drawer_username_unset">Tap to set X username</string>
+    <string name="drawer_copy_username_cd">Copy X username</string>
+    <string name="drawer_view_profile">Open X Profile</string>
+    <string name="drawer_active_client_label">Client: %1$s</string>
+    <string name="drawer_primary_session_label">Primary Session</string>
+    <string name="drawer_other_x_items">Other X Menu Items</string>
+    <string name="drawer_other_x_items_subtitle">Expandable shortcuts &amp; tools</string>
+    <string name="drawer_other_x_empty">Menu structure ready for upcoming X shortcuts.</string>
+    <string name="drawer_settings_privacy">Settings and privacy</string>
+    <string name="drawer_settings_privacy_subtitle">Web, WebView, website, and app preferences</string>
+    <string name="drawer_client_manager">Client Account Manager</string>
+    <string name="drawer_client_manager_subtitle">%1$d saved • Isolated WebView sessions</string>
+
+    <!-- Profile & Username -->
+    <string name="toast_username_copied">Username Copied!</string>
+    <string name="toast_clipboard_failed">Unable to copy username to clipboard.</string>
+    <string name="dialog_username_title">Set Your X Username</string>
+    <string name="dialog_username_subtitle">Enter your X handle so XFlow can open your profile and copy @username on double-tap.</string>
+    <string name="dialog_username_label">X Username</string>
+    <string name="dialog_username_placeholder">@username</string>
+    <string name="dialog_username_error_empty">Please enter a valid X username.</string>
+    <string name="dialog_username_error_invalid">Use 1–15 letters, numbers, or underscores only.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- WebView Errors & Fallbacks -->
+    <string name="webview_offline_title">No Internet Connection</string>
+    <string name="webview_offline_message">Check your Wi-Fi or mobile data connection and try again.</string>
+    <string name="webview_error_title">Unable to Load Page</string>
+    <string name="webview_error_render_title">WebView Renderer Interrupted</string>
+    <string name="webview_error_render_message">The web renderer stopped unexpectedly. Tap Retry to reload X safely.</string>
+    <string name="webview_2fa_unavailable_title">Security Settings Unavailable Here</string>
+    <string name="webview_2fa_unavailable_message">X security settings could not be loaded inside the embedded view. You can retry or open the official page in your browser.</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_open_browser">Open in Browser</string>
+    <string name="toast_browser_unavailable">No compatible web browser found on this device.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings and privacy</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="settings_cat_web">Web Settings</string>
+    <string name="settings_cat_web_desc">JavaScript, safe browsing, and link behavior</string>
+    <string name="settings_cat_webview">WebView Settings</string>
+    <string name="settings_cat_webview_desc">Storage, viewport layout, cache, and browser launch</string>
+    <string name="settings_cat_website">Website Preferences</string>
+    <string name="settings_cat_website_desc">Session restore and media playback on X</string>
+    <string name="settings_cat_app">App Preferences</string>
+    <string name="settings_cat_app_desc">Username shortcuts and Home reload gestures</string>
+    <string name="settings_cat_other">Other Preferences &amp; Info</string>
+    <string name="settings_cat_other_desc">App version, privacy guarantees, and XFlow details</string>
+    <string name="settings_js_title">Enable JavaScript</string>
+    <string name="settings_js_subtitle">Required for full X timeline, login, and posting features</string>
+    <string name="settings_block_external_title">Keep Navigation Inside X</string>
+    <string name="settings_block_external_subtitle">Block non-X external redirects instead of opening browser</string>
+    <string name="settings_safe_browsing_title">WebView Safe Browsing</string>
+    <string name="settings_safe_browsing_subtitle">Verify URLs against security threats when supported</string>
+    <string name="settings_dom_storage_title">DOM &amp; Session Storage</string>
+    <string name="settings_dom_storage_subtitle">Keep X web app storage and active login tokens</string>
+    <string name="settings_wide_viewport_title">Responsive Wide Viewport</string>
+    <string name="settings_wide_viewport_subtitle">Fit X desktop/mobile layout cleanly with pinch zoom</string>
+    <string name="settings_clear_cache_title">Clear WebView Cache</string>
+    <string name="settings_clear_cache_subtitle">Free cached page data while keeping your login cookies</string>
+    <string name="toast_cache_cleared">WebView cache cleared.</string>
+    <string name="settings_open_x_title">Open X Website</string>
+    <string name="settings_open_x_subtitle">Launch https://x.com in your default external browser</string>
+    <string name="settings_restore_session_title">Restore Last Visited Page</string>
+    <string name="settings_restore_session_subtitle">Reopen your last active X page and tab after restart</string>
+    <string name="settings_media_autoplay_title">Allow Media Playback</string>
+    <string name="settings_media_autoplay_subtitle">Enable seamless video and GIF playback in your X feed</string>
+    <string name="settings_username_title">X Username Configuration</string>
+    <string name="settings_username_not_set">Not configured — tap to set</string>
+    <string name="settings_username_hint">Single-tap Profile to open @%1$s • Double-tap Profile to copy</string>
+    <string name="settings_double_tap_reload_title">Double-Tap Home to Reload</string>
+    <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active X page</string>
+    <string name="settings_app_name_label">App Name</string>
+    <string name="settings_app_version_label">App Version</string>
+    <string name="settings_privacy_title">Privacy Information</string>
+    <string name="settings_privacy_body">XFlow loads the official X website (https://x.com) directly in Android WebView. Each Client Account runs with an isolated WebView data directory so cookies and sessions never mix. XFlow never collects or transmits your passwords or private tokens.</string>
+    <string name="settings_about_title">About XFlow</string>
+    <string name="settings_about_body">XFlow is a focused, AMOLED-black native Android client for X with isolated multi-client WebView sessions, direct 2FA access, and quick profile controls.</string>
+
+    <!-- Client Account Manager -->
+    <string name="client_manager_title">Client Account Manager</string>
+    <string name="cd_add_client">Add new client</string>
+    <string name="cd_client_actions">Client actions</string>
+    <string name="client_primary_banner_title">Primary XFlow Session</string>
+    <string name="client_primary_banner_active">Currently active (Default WebView profile)</string>
+    <string name="client_primary_banner_inactive">Switch back to your personal default XFlow session</string>
+    <string name="client_switch_to_primary">Use Primary</string>
+    <string name="client_empty_title">No Client Accounts Saved</string>
+    <string name="client_empty_subtitle">Add a client profile to run X inside its own isolated WebView cookie and storage container.</string>
+    <string name="client_add_cta">Add New Client</string>
+    <string name="client_status_active">Active</string>
+    <string name="client_status_inactive">Inactive</string>
+    <string name="client_connection_connected">Connected</string>
+    <string name="client_connection_pending">Not Signed In</string>
+    <string name="client_isolated_slot">Isolated Profile #%1$d</string>
+    <string name="client_action_switch">Switch Client</string>
+    <string name="client_action_open">Open Active Session</string>
+    <string name="client_action_edit">Edit Client</string>
+    <string name="client_action_remove">Remove Client</string>
+    <string name="client_switched_toast">Switched to %1$s</string>
+    <string name="client_primary_toast">Switched to Primary Session</string>
+
+    <!-- Add / Edit Client -->
+    <string name="client_editor_add_title">Add New Client</string>
+    <string name="client_editor_edit_title">Edit Client</string>
+    <string name="client_field_name">Client Name</string>
+    <string name="client_field_name_placeholder">e.g., Acme Studio</string>
+    <string name="client_field_username">X Username</string>
+    <string name="client_field_username_placeholder">@client_handle</string>
+    <string name="client_field_email">Email (Optional)</string>
+    <string name="client_field_email_placeholder">client@company.com</string>
+    <string name="client_field_notes">Notes (Optional)</string>
+    <string name="client_field_notes_placeholder">Account role or workspace notes</string>
+    <string name="client_error_name_empty">Please enter a client name.</string>
+    <string name="client_error_email_invalid">Please enter a valid email address.</string>
+    <string name="client_save_button">Save Client</string>
+    <string name="client_save_changes_button">Save Changes</string>
+    <string name="client_isolation_note">Each client receives its own isolated Android WebView data directory so cookies, storage, and X login sessions never overwrite other accounts.</string>
+
+    <!-- Remove Client Dialog -->
+    <string name="client_remove_title">Remove Client Account?</string>
+    <string name="client_remove_message">Remove %1$s (@%2$s) and its isolated WebView session? Your other client profiles and sessions will remain untouched.</string>
+    <string name="client_remove_confirm">Remove</string>
+
+    <!-- Auto Account Create Shortcut -->
+    <string name="cd_auto_account_create">Auto Account Create</string>
+
+    <!-- Settings: Account Automation -> Default Password -->
+    <string name="settings_cat_automation">Account Automation</string>
+    <string name="settings_cat_automation_desc">Encrypted default password for account creation</string>
+    <string name="settings_default_password_title">Default Password</string>
+    <string name="settings_default_password_set">Configured (%1$d chars) • Android Keystore encrypted</string>
+    <string name="settings_default_password_unset">Not set — tap to add default password</string>
+    <string name="settings_default_password_badge_set">Saved</string>
+    <string name="settings_default_password_badge_unset">Not Set</string>
+    <string name="settings_default_password_note">Independent of Client Sessions and X Web Settings. Stored encrypted on this device and preserved when switching or adding clients.</string>
+    <string name="dialog_default_password_title_add">Add Default Password</string>
+    <string name="dialog_default_password_title_edit">Change Default Password</string>
+    <string name="dialog_default_password_subtitle">Saved securely using Android Keystore encryption. Automatically used during Auto Account Create without re-entering.</string>
+    <string name="dialog_default_password_label">Default Password</string>
+    <string name="dialog_default_password_placeholder">Enter password (min. 8 characters)</string>
+    <string name="dialog_default_password_show_cd">Show password</string>
+    <string name="dialog_default_password_hide_cd">Hide password</string>
+    <string name="dialog_default_password_error_empty">Please enter a default password.</string>
+    <string name="dialog_default_password_error_short">Password must be at least 8 characters long.</string>
+    <string name="dialog_default_password_save">Save Password</string>
+    <string name="dialog_default_password_clear">Remove Password</string>
+    <string name="toast_default_password_saved">Default password saved securely.</string>
+    <string name="toast_default_password_cleared">Default password removed.</string>
+
+    <!-- Auto Account Create Screen -->
+    <string name="auto_create_title">Auto Account Create</string>
+    <string name="auto_create_subtitle">Guided signup flow using your encrypted Default Password and manual client email verification.</string>
+    <string name="auto_create_password_status_title">Default Password Status</string>
+    <string name="auto_create_password_configured">Configured • Ready for automation</string>
+    <string name="auto_create_password_missing">Not configured — set a password first</string>
+    <string name="auto_create_password_edit">Edit</string>
+    <string name="auto_create_password_add">Add</string>
+    <string name="auto_create_profile_card_title">Profile Details (Auto-Fill)</string>
+    <string name="auto_create_profile_regenerate">Regenerate</string>
+    <string name="auto_create_field_display_name">Full Name</string>
+    <string name="auto_create_field_username">Preferred Username</string>
+    <string name="auto_create_field_birth_date">Birth Date: %1$s</string>
+    <string name="auto_create_email_section_title">Client Email &amp; Verification</string>
+    <string name="auto_create_email_label">Client Email</string>
+    <string name="auto_create_email_placeholder">client@domain.com</string>
+    <string name="auto_create_email_helper">Client keeps full control of this email and account recovery.</string>
+    <string name="auto_create_otp_label">Email Verification OTP</string>
+    <string name="auto_create_otp_placeholder">Enter code from client email</string>
+    <string name="auto_create_verify_otp_button">Verify / Continue</string>
+    <string name="auto_create_start_button">Start Account Creation</string>
+    <string name="auto_create_restart_button">Start New Creation</string>
+    <string name="auto_create_open_webview_button">Open Live Verification</string>
+    <string name="auto_create_resume_check_button">Check / Continue Step</string>
+    <string name="auto_create_apply_password_button">Fill Default Password &amp; Continue</string>
+    <string name="auto_create_add_client_button">Add to Client Account Manager</string>
+    <string name="auto_create_status_card_title">Creation Status</string>
+    <string name="auto_create_step_counter">Step %1$d of %2$d</string>
+    <string name="auto_create_stage_idle">Ready to start. Enter client email and tap Start Account Creation.</string>
+    <string name="auto_create_stage_checking">Validating default password, email, and network connection…</string>
+    <string name="auto_create_stage_opening">Opening official X signup page…</string>
+    <string name="auto_create_stage_autofilling">Detecting supported form fields and filling profile details…</string>
+    <string name="auto_create_stage_awaiting_otp">Waiting for manual Email Verification OTP input.</string>
+    <string name="auto_create_stage_verifying_otp">Submitting verification code to X…</string>
+    <string name="auto_create_stage_verification_required">Manual verification or CAPTCHA required. Complete it in the live WebView, then tap Check / Continue Step.</string>
+    <string name="auto_create_stage_completing">Applying saved Default Password and completing remaining supported steps…</string>
+    <string name="auto_create_stage_completed">Account creation verified successfully! You can now add this account to Client Account Manager.</string>
+    <string name="auto_create_filled_fields">Filled fields: %1$s</string>
+    <string name="auto_create_error_password_missing">Default Password is not set. Add it in Account Automation settings before starting.</string>
+    <string name="auto_create_error_email_empty">Client email cannot be empty.</string>
+    <string name="auto_create_error_email_invalid">Please enter a valid email address.</string>
+    <string name="auto_create_error_otp_empty">Please enter the Email Verification OTP code.</string>
+    <string name="auto_create_error_otp_invalid">OTP appears invalid. Please check the code and re-enter it.</string>
+    <string name="auto_create_error_network">No internet connection. Check your network and try again.</string>
+    <string name="auto_create_error_form_not_found">Supported form elements were not found yet. Open Live Verification to inspect or continue on X.</string>
+    <string name="auto_create_error_verification_pending">Verification is still pending. Please finish the required step on X first.</string>
+    <string name="auto_create_error_creation_failed">Account creation could not be completed. %1$s</string>
+    <string name="auto_create_success_title">Account Created Successfully</string>
+    <string name="auto_create_success_message">Your new account session is verified on X. Add it to Client Account Manager to organize and manage it separately. Client email and recovery remain under client control.</string>
+    <string name="auto_create_live_webview_title">Official X Verification</string>
+    <string name="auto_create_live_webview_done">Done / Back</string>
+    <string name="auto_create_live_webview_hint">Complete any CAPTCHA, email prompt, or verification directly on X, then return to continue.</string>
+    <string name="auto_create_step_1_label">Validate password, email &amp; network</string>
+    <string name="auto_create_step_2_label">Open official X signup flow</string>
+    <string name="auto_create_step_3_label">Auto-fill name, username, birth date &amp; email</string>
+    <string name="auto_create_step_4_label">Enter Email OTP manually</string>
+    <string name="auto_create_step_5_label">Verify OTP / manual challenge if prompted</string>
+    <string name="auto_create_step_6_label">Apply Default Password &amp; finish signup</string>
+    <string name="auto_create_step_7_label">Verify completion &amp; save to Client Manager</string>
+
+    <!-- 2FA Floating Popup -->
+    <string name="totp_popup_title">2FA Authenticator</string>
+    <string name="totp_code_placeholder">------</string>
+    <string name="totp_seconds_remaining">%1$ds</string>
+    <string name="cd_totp_restore">Restore 2FA popup</string>
+    <string name="cd_totp_minimize">Minimize 2FA popup</string>
+    <string name="cd_totp_close">Close 2FA popup</string>
+    <string name="cd_totp_resize">Resize 2FA popup</string>
+    <string name="totp_token_label">TOTP Secret Key</string>
+    <string name="totp_token_placeholder">Paste Base32 secret key</string>
+    <string name="totp_clear_token">Clear token</string>
+    <string name="totp_edit_token">Edit Token</string>
+    <string name="totp_scan_page">Scan Page</string>
+    <string name="totp_scanning_page">Scanning…</string>
+    <string name="totp_scan_success">2FA secret detected from page.</string>
+    <string name="totp_scan_image_success">2FA secret imported from QR image.</string>
+    <string name="totp_scan_not_found">No QR code found on this page. Import a screenshot or paste your secret key.</string>
+    <string name="totp_scan_qr_image">Scan QR Image</string>
+    <string name="totp_paste_token">Paste Token</string>
+    <string name="totp_enter_token_hint">Enter a valid Base32 secret key to generate codes automatically.</string>
+    <string name="totp_copy_code">Copy Code</string>
+</resources>

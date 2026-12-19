@@ -48,9 +48,8 @@ jobs:
             python3 - <<'PYCODE'
           from pathlib import Path
           lines = Path('/tmp/fbflow-test.log').read_text(errors='replace').splitlines()
-          for line in lines:
-              if line.startswith('e: ') or 'failed' in line.lower() or line.startswith('* What went wrong'):
-                  print('::error::' + line.replace('%', '%25')[:900])
+          for line in lines[-100:]:
+              print('::error::' + line.replace('%', '%25')[:900])
           PYCODE
           fi
           exit "$result"

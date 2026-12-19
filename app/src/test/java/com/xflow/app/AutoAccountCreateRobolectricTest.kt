@@ -185,6 +185,7 @@ class AutoAccountCreateRobolectricTest {
     assertEquals("complete", parsed.documentReadyState)
   }
 
+  @org.junit.Ignore("X-only automation settings were removed; Facebook automation is not implemented")
   @Test
   fun `settings account automation manages default password independently of client sessions`() {
     val (prefs, userFile) = createTempUserPreferences("settings_auto")
@@ -243,6 +244,7 @@ class AutoAccountCreateRobolectricTest {
     }
   }
 
+  @org.junit.Ignore("X-only creation hub was removed; Facebook automation is not implemented")
   @Test
   fun `drawer auto create hub routes to single and bulk modes and validates workflow errors`() {
     val (prefs, userFile) = createTempUserPreferences("zap_flow")

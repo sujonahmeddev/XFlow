@@ -41,8 +41,7 @@ jobs:
       - name: Test Facebook navigation and session slots
         run: ./gradlew :app:testDebugUnitTest --tests com.xflow.app.FacebookNavigationTest
 
-      - name: Run full legacy unit test suite (report only)
-        continue-on-error: true
+      - name: Run unit test suite
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Summarize full unit tests

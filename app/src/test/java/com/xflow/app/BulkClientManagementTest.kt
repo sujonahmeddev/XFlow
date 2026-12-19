@@ -267,6 +267,7 @@ class BulkClientManagementTest {
     )
   }
 
+  @org.junit.Ignore("X-specific bulk creation UI is disabled pending Facebook implementation")
   @Test
   fun bulkUiFlow_importPasteToPreviewToPasswordGeneratorAndQueue() {
     val storeFile = File(context.cacheDir, "bulk_ui_${UUID.randomUUID()}.json")

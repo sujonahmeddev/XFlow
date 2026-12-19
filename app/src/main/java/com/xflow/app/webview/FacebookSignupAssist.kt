@@ -58,8 +58,8 @@ object FacebookSignupAssist {
         if (data.continueAfterFill) {
           if (forms.length !== 1) return JSON.stringify({status:'manual_required', fields:filled});
           var form = forms[0];
-          var required = Array.prototype.slice.call(form.querySelectorAll('input[required], select[required]'));
-          if (required.some(function(el) { return !el.disabled && el.getClientRects().length && !el.value; }))
+          // Native validity handles required radios/checkboxes, input formats and disabled controls.
+          if (typeof form.checkValidity !== 'function' || !form.checkValidity())
             return JSON.stringify({status:'manual_required', fields:filled});
           var labels = ['next','continue','sign up','signup','submit','confirm','send code'];
           var candidates = Array.prototype.slice.call(form.querySelectorAll('button, input[type="submit"]'))

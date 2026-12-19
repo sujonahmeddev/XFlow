@@ -25,10 +25,8 @@ function execute(host, path, challenge = false, options = {}) {
   const makeButton = () => ({disabled:false, innerText:'Next', getClientRects:() => [1], click:() => { clickCount++; }});
   const buttons = Array.from({length: options.buttonCount ?? 1}, makeButton);
   const form = {
-    querySelectorAll(selector) {
-      if (selector.startsWith('input[required]')) return options.missingRequired ? [{disabled:false, value:'', getClientRects:() => [1]}] : [];
-      return buttons;
-    },
+    checkValidity() { return !options.missingRequired; },
+    querySelectorAll() { return buttons; },
   };
   Object.values(fields).forEach(field => { field.form = form; });
   const document = {

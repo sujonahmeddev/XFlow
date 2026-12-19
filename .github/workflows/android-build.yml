@@ -38,6 +38,9 @@ jobs:
             fi
           fi
 
+      - name: Test Facebook signup script against synthetic DOM
+        run: node tools/test_fb_signup_assist.js
+
       - name: Test Facebook navigation and session slots
         run: |
           set +e

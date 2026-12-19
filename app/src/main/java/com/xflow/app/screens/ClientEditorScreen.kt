@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.xflow.app.R
 import com.xflow.app.data.ClientAccount
@@ -69,7 +71,7 @@ fun ClientEditorScreen(
   prefillUsername: String = "",
   prefillEmail: String = "",
   onBack: () -> Unit,
-  onSaveClient: (clientName: String, username: String, email: String, notes: String) -> Unit,
+  onSaveClient: (clientName: String, username: String, email: String, notes: String, password: String, cookie: String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onBack)
@@ -88,6 +90,9 @@ fun ClientEditorScreen(
   var notes by rememberSaveable(stateKey) {
     mutableStateOf(existingClient?.notes.orEmpty())
   }
+
+  var password by remember(stateKey) { mutableStateOf("") }
+  var cookie by remember(stateKey) { mutableStateOf("") }
 
   var nameError by rememberSaveable { mutableStateOf<String?>(null) }
   var usernameError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,7 +190,7 @@ fun ClientEditorScreen(
               isError = nameError != null,
               supportingText = nameError?.let { msg -> { Text(msg, color = ErrorRed) } },
               singleLine = true,
-              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
               colors = fieldColors,
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.fillMaxWidth().testTag("client_name_input"),
@@ -227,6 +232,31 @@ fun ClientEditorScreen(
               colors = fieldColors,
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.fillMaxWidth().testTag("client_email_input"),
+            )
+
+            OutlinedTextField(
+              value = password,
+              onValueChange = { password = it },
+              label = { Text(stringResource(R.string.client_export_password)) },
+              supportingText = { Text(stringResource(R.string.client_export_secret_hint)) },
+              singleLine = true,
+              visualTransformation = PasswordVisualTransformation(),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("client_export_password_input"),
+            )
+            OutlinedTextField(
+              value = cookie,
+              onValueChange = { cookie = it },
+              label = { Text(stringResource(R.string.client_export_cookie)) },
+              supportingText = { Text(stringResource(R.string.client_export_cookie_hint)) },
+              minLines = 1,
+              maxLines = 3,
+              visualTransformation = PasswordVisualTransformation(),
+              colors = fieldColors,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("client_export_cookie_input"),
             )
 
             OutlinedTextField(
@@ -290,7 +320,7 @@ fun ClientEditorScreen(
               hasError = true
             }
             if (!hasError) {
-              onSaveClient(clientName, username, email, notes)
+              onSaveClient(clientName, username, email, notes, password, cookie)
             }
           },
           colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),

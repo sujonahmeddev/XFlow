@@ -26,10 +26,10 @@ class UsernameNormalizerTest {
 
   @Test
   fun `validate accepts valid handles and formats display handle and url`() {
-    val result = UsernameNormalizer.validate(" @FBFlow.App99 ")
-    assertEquals(UsernameValidationResult.Valid("FBFlow.App99"), result)
-    assertEquals("@FBFlow.App99", UsernameNormalizer.toDisplayHandle("FBFlow.App99"))
-    assertEquals("https://m.facebook.com/FBFlow.App99", UsernameNormalizer.toProfileUrl("@FBFlow.App99"))
+    val result = UsernameNormalizer.validate(" 123456789 ")
+    assertEquals(UsernameValidationResult.Valid("123456789"), result)
+    assertEquals("123456789", UsernameNormalizer.toDisplayHandle("123456789"))
+    assertEquals("https://m.facebook.com/profile.php?id=123456789", UsernameNormalizer.toProfileUrl("123456789"))
     assertNull(UsernameNormalizer.toProfileUrl(""))
   }
 }

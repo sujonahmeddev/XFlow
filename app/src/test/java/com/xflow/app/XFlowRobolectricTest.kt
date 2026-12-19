@@ -127,25 +127,25 @@ class XFlowRobolectricTest {
           userFile
         }
       val prefs1 = UserPreferences(ds1)
-      prefs1.saveUsername("  @fbflow.tester ")
-      assertEquals("fbflow.tester", prefs1.usernameFlow.first())
+      prefs1.saveUsername("  @123456789 ")
+      assertEquals("123456789", prefs1.usernameFlow.first())
       job1.cancel()
       job1.join()
 
       val repo1 = ClientAccountRepository(clientFile) { cleanedSlots.add(it) }
-      val acme = repo1.addClient("Acme Studio", "@acme.dev", "acme@example.com", "Primary client")
-      val beta = repo1.addClient("Beta Media", "@betamedia", "", "")
+      val acme = repo1.addClient("Acme Studio", "123456781", "acme@example.com", "Primary client")
+      val beta = repo1.addClient("Beta Media", "@123456782", "", "")
       assertNotEquals(acme.processSlot, beta.processSlot)
       assertNotEquals(acme.webviewDataSuffix, beta.webviewDataSuffix)
       repo1.setActiveClient(acme.id)
-      repo1.updateClientSessionState(acme.id, "https://m.facebook.com/acme.dev", true)
+      repo1.updateClientSessionState(acme.id, "https://m.facebook.com/123456781", true)
 
       // Reopen repository from disk
       val ds2 =
         PreferenceDataStoreFactory.create(scope = CoroutineScope(job2 + Dispatchers.IO)) {
           userFile
         }
-      assertEquals("fbflow.tester", UserPreferences(ds2).usernameFlow.first())
+      assertEquals("123456789", UserPreferences(ds2).usernameFlow.first())
       job2.cancel()
       job2.join()
 
@@ -153,7 +153,7 @@ class XFlowRobolectricTest {
       val restored = repo2.state.value
       assertEquals(2, restored.clients.size)
       assertEquals(acme.id, restored.activeClientId)
-      assertEquals("https://m.facebook.com/acme.dev", restored.activeClient?.lastVisitedUrl)
+      assertEquals("https://m.facebook.com/123456781", restored.activeClient?.lastVisitedUrl)
       assertTrue(restored.activeClient?.isConnected == true)
 
       // Removing Acme cleans only Acme's slot and preserves Beta completely
@@ -174,13 +174,13 @@ class XFlowRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val (prefs, userFile) = createTempUserPreferences("drawer_user")
     val (repo, clientFile) = createTempClientRepository("drawer_clients")
-    runBlocking { prefs.saveUsername("fbflow.owner") }
+    runBlocking { prefs.saveUsername("123456780") }
 
     try {
       val viewModel = XFlowViewModel(prefs, repo)
       composeTestRule.setContent { XFlowTheme { XFlowApp(viewModel = viewModel) } }
       composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-        viewModel.uiState.value.username == "fbflow.owner"
+        viewModel.uiState.value.username == "123456780"
       }
       composeTestRule.waitForIdle()
 
@@ -190,13 +190,13 @@ class XFlowRobolectricTest {
       composeTestRule.onNodeWithTag("navigation_drawer").assertIsDisplayed()
       composeTestRule.onNodeWithTag("drawer_scrim").assertIsDisplayed()
       composeTestRule.onNodeWithTag("drawer_profile_avatar").assertIsDisplayed()
-      composeTestRule.onNodeWithText("@fbflow.owner").assertIsDisplayed()
+      composeTestRule.onNodeWithText("123456780").assertIsDisplayed()
 
       // Copy username inside drawer
       composeTestRule.onNodeWithTag("drawer_copy_username_button").performClick()
       composeTestRule.waitForIdle()
       val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      assertEquals("@fbflow.owner", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+      assertEquals("123456780", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
       assertEquals("Username Copied!", ShadowToast.getTextOfLatestToast())
 
       // Expand "Other X Menu Items" section
@@ -223,7 +223,7 @@ class XFlowRobolectricTest {
       composeTestRule.onNodeWithTag("drawer_open_profile_button").performClick()
       composeTestRule.waitForIdle()
       assertEquals(XFlowTab.PROFILE, viewModel.uiState.value.currentTab)
-      assertEquals("https://m.facebook.com/fbflow.owner", viewModel.webViewController.currentUrl)
+      assertEquals("https://m.facebook.com/profile.php?id=123456780", viewModel.webViewController.currentUrl)
     } finally {
       userFile.delete()
       clientFile.delete()
@@ -305,7 +305,7 @@ class XFlowRobolectricTest {
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_editor_screen").assertIsDisplayed()
       composeTestRule.onNodeWithTag("client_name_input").performTextInput("Acme Studio")
-      composeTestRule.onNodeWithTag("client_username_input").performTextInput("@acme.dev")
+      composeTestRule.onNodeWithTag("client_username_input").performTextInput("123456781")
       composeTestRule.onNodeWithTag("client_email_input").performTextInput("acme@example.com")
       composeTestRule.onNodeWithTag("client_save_button").performScrollTo().performClick()
 
@@ -314,7 +314,7 @@ class XFlowRobolectricTest {
       }
       val client1 = viewModel.uiState.value.clients[0]
       assertEquals("Acme Studio", client1.clientName)
-      assertEquals("acme.dev", client1.username)
+      assertEquals("123456781", client1.username)
       composeTestRule.onNodeWithTag("client_manager_list").performScrollToNode(hasTestTag("client_card_${client1.id}"))
       composeTestRule.onNodeWithTag("client_card_${client1.id}").assertIsDisplayed()
 
@@ -322,7 +322,7 @@ class XFlowRobolectricTest {
       composeTestRule.onNodeWithTag("client_manager_add_button").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("client_name_input").performTextInput("Beta Media")
-      composeTestRule.onNodeWithTag("client_username_input").performTextInput("betamedia")
+      composeTestRule.onNodeWithTag("client_username_input").performTextInput("123456782")
       composeTestRule.onNodeWithTag("client_save_button").performScrollTo().performClick()
 
       waitForMainCondition {
@@ -342,16 +342,16 @@ class XFlowRobolectricTest {
       }
 
       // Commit a session URL under Client 1
-      viewModel.webViewController.onPageStarted("https://m.facebook.com/acme.dev")
-      viewModel.webViewController.onPageFinished("https://m.facebook.com/acme.dev")
+      viewModel.webViewController.onPageStarted("https://m.facebook.com/123456781")
+      viewModel.webViewController.onPageFinished("https://m.facebook.com/123456781")
       waitForMainCondition {
-        viewModel.uiState.value.activeClient?.lastVisitedUrl == "https://m.facebook.com/acme.dev"
+        viewModel.uiState.value.activeClient?.lastVisitedUrl == "https://m.facebook.com/123456781"
       }
 
-      // Open Drawer -> shows Client 1's handle @acme.dev
+      // Open Drawer -> shows Client 1's handle 123456781
       composeTestRule.onNodeWithTag("header_profile_button").performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithText("@acme.dev").assertIsDisplayed()
+      composeTestRule.onNodeWithText("123456781").assertIsDisplayed()
 
       // Reopen Client Manager and switch to Client 2 -> Client 1's URL is NOT overwritten
       composeTestRule.onNodeWithTag("drawer_client_manager_item").performScrollTo().performClick()
@@ -369,7 +369,7 @@ class XFlowRobolectricTest {
         viewModel.webViewController.currentUrl == XFlowUrls.HOME
       }
       assertEquals(
-        "https://m.facebook.com/acme.dev",
+        "https://m.facebook.com/123456781",
         viewModel.uiState.value.clients.first { it.id == client1.id }.lastVisitedUrl,
       )
 

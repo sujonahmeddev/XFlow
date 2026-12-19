@@ -91,7 +91,7 @@ object XFlowUrls {
   const val SIGNUP = "https://m.facebook.com/reg/"
   const val TWO_FACTOR_SECURITY = "https://accountscenter.facebook.com/password_and_security/two_factor/"
 
-  fun profileUrl(username: String): String = "https://m.facebook.com/$username"
+  fun profileUrl(username: String): String = "https://m.facebook.com/profile.php?id=$username"
 
   fun isHomeUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false

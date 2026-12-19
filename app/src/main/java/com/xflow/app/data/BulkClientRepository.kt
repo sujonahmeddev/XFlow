@@ -212,6 +212,7 @@ class BulkClientRepository(
           twoFactorSetupStatus = (twoFactorSetupStatus?.name ?: existing?.twoFactorSetupStatus)
             ?: SetupCompletionStatus.PENDING.name,
           encryptedTotpSecretBlob = existing?.encryptedTotpSecretBlob.orEmpty(),
+          encryptedCookieBlob = existing?.encryptedCookieBlob.orEmpty(),
           bio = bio ?: existing?.bio.orEmpty(),
           profilePictureUri = profilePictureUri ?: existing?.profilePictureUri.orEmpty(),
           createdAtMillis = existing?.createdAtMillis ?: now,
@@ -284,6 +285,7 @@ class BulkClientRepository(
           profileSetupStatus = existing?.profileSetupStatus ?: SetupCompletionStatus.PENDING.name,
           twoFactorSetupStatus = nextStatus,
           encryptedTotpSecretBlob = encrypted,
+          encryptedCookieBlob = existing?.encryptedCookieBlob.orEmpty(),
           bio = existing?.bio.orEmpty(),
           profilePictureUri = existing?.profilePictureUri.orEmpty(),
           createdAtMillis = existing?.createdAtMillis ?: now,
@@ -323,6 +325,7 @@ class BulkClientRepository(
           profileSetupStatus = nextStatus,
           twoFactorSetupStatus = existing?.twoFactorSetupStatus ?: SetupCompletionStatus.PENDING.name,
           encryptedTotpSecretBlob = existing?.encryptedTotpSecretBlob.orEmpty(),
+          encryptedCookieBlob = existing?.encryptedCookieBlob.orEmpty(),
           bio = bio.trim(),
           profilePictureUri = profilePictureUri,
           createdAtMillis = existing?.createdAtMillis ?: now,
@@ -330,6 +333,17 @@ class BulkClientRepository(
         )
       )
       syncQueueSetupStatus(clientId, profileStatus = SetupCompletionStatus.valueOf(nextStatus))
+    }
+
+  /** Store only user-supplied credentials; blank values leave existing values unchanged. */
+  suspend fun saveExportCredentials(clientId: String, email: String, password: String, cookie: String) =
+    withContext(Dispatchers.IO) {
+      if (password.isEmpty() && cookie.isEmpty()) return@withContext
+      val existing = metaDao.getById(clientId) ?: ClientMetaEntity(clientId = clientId, email = email)
+      val passwordBlob = if (password.isEmpty()) existing.encryptedPasswordBlob else secretBox.encrypt(password)
+      val cookieBlob = if (cookie.isEmpty()) existing.encryptedCookieBlob else secretBox.encrypt(cookie)
+      metaDao.upsert(existing.copy(encryptedPasswordBlob = passwordBlob, encryptedCookieBlob = cookieBlob,
+        updatedAtMillis = System.currentTimeMillis()))
     }
 
   suspend fun deleteClientMeta(clientId: String) =
@@ -343,17 +357,14 @@ class BulkClientRepository(
       clients.mapNotNull { client ->
         if (targetIds != null && client.id !in targetIds) return@mapNotNull null
         val meta = metaDao.getById(client.id)
-        val status =
-          meta?.accountStatus?.let { parseEnum(it, ClientAccountStatus.CREATED) }
-            ?: ClientAccountStatus.CREATED
-        if (status != ClientAccountStatus.CREATED) return@mapNotNull null
         val decryptedPassword = meta?.let { secretBox.decrypt(it.encryptedPasswordBlob) }.orEmpty()
         ExportRow(
           clientId = client.id,
           clientName = client.clientName,
-          username = client.username,
+          username = (UsernameNormalizer.validate(client.username) as? UsernameValidationResult.Valid)?.normalizedUsername.orEmpty(),
           password = decryptedPassword,
           email = client.email.ifBlank { meta?.email.orEmpty() },
+          cookie = meta?.let { secretBox.decrypt(it.encryptedCookieBlob) }.orEmpty(),
         )
       }
     }

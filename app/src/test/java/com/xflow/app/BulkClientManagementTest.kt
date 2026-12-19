@@ -155,8 +155,8 @@ class BulkClientManagementTest {
   fun spreadsheetCodec_xlsxExportAndCsvFormulaDefense_roundTripsColumnsCorrectly() {
     val exportRows =
       listOf(
-        ExportRow("1", "Alex Carter", "alexcarter", "Kx@7pL#29-19", "alex@example.com"),
-        ExportRow("2", "Jordan Brooks", "=evil", "Mq!4tZ$81-19", "jordan@example.com"),
+        ExportRow("1", "Alex Carter", "123456", "Kx@7pL#29-19", "alex@example.com", "c_user=123456; xs=a,b"),
+        ExportRow("2", "Jordan Brooks", "=evil", "Mq!4tZ$81-19", "jordan@example.com", "c_user=2; xs=xyz"),
       )
 
     val xlsxBytes = BulkSpreadsheetCodec.encodeXlsxBytes(exportRows)
@@ -171,13 +171,13 @@ class BulkClientManagementTest {
       ) as ImportParseResult.Success
 
     // Header row in Column A is "Username", data rows are alexcarter and neutralized '=evil
-    assertEquals("alexcarter", reparsed.rows[1].rawEmail)
+    assertEquals("123456", reparsed.rows[1].rawEmail)
     assertTrue(reparsed.rows[2].rawEmail.startsWith("'="))
 
     val csvText = String(BulkSpreadsheetCodec.encodeCsvBytes(exportRows), Charsets.UTF_8)
-    assertTrue(csvText.startsWith("Username,Password,Email"))
-    assertTrue(csvText.contains("alexcarter,Kx@7pL#29-19,alex@example.com"))
-    assertTrue(csvText.contains("'=evil,Mq!4tZ\$81-19,jordan@example.com"))
+    assertTrue(csvText.startsWith("UID,Password,Full Cookie"))
+    assertTrue(csvText.contains("123456,Kx@7pL#29-19,\"c_user=123456; xs=a,b\""))
+    assertTrue(csvText.contains("'=evil,Mq!4tZ\$81-19,c_user=2; xs=xyz"))
 
     val singleName = BulkSpreadsheetCodec.buildExportFilename(BulkSheetFormat.XLSX, ExportMode.SINGLE, "@alex_dev")
     assertTrue(singleName.startsWith("xflow_client_alex_dev_") && singleName.endsWith(".xlsx"))
@@ -244,6 +244,32 @@ class BulkClientManagementTest {
     assertEquals(passwords[0], exportRows[0].password)
     assertEquals("client1@example.com", exportRows[0].email)
     assertEquals(passwords[1], exportRows[1].password)
+  }
+
+  @Test
+  fun exportCredentials_areEncryptedPreservedAndScopedPerClient() = runBlocking {
+    bulkRepo.saveExportCredentials("a", "a@example.com", "password1", "c_user=101; xs=secret")
+    bulkRepo.saveExportCredentials("b", "b@example.com", "password2", "c_user=202; xs=other")
+    val raw = database.clientMetaDao().getById("a")!!
+    assertFalse(raw.encryptedPasswordBlob.contains("password1"))
+    assertFalse(raw.encryptedCookieBlob.contains("xs=secret"))
+    bulkRepo.saveClientTotpSecret("a", "a@example.com", "JBSWY3DPEHPK3PXP", true)
+    bulkRepo.saveExportCredentials("a", "a@example.com", "", "")
+    val clients = listOf(
+      ClientAccount("a", "A", "101", processSlot = 1, webviewDataSuffix = "slot1"),
+      ClientAccount("b", "B", "202", processSlot = 2, webviewDataSuffix = "slot2"),
+      ClientAccount("c", "C", "old_username", processSlot = 3, webviewDataSuffix = "slot3"),
+    )
+    val rows = bulkRepo.buildExportRows(clients, null)
+    assertEquals(listOf("101", "202", ""), rows.map { it.username })
+    assertEquals(listOf("password1", "password2", ""), rows.map { it.password })
+    assertEquals(listOf("c_user=101; xs=secret", "c_user=202; xs=other", ""), rows.map { it.cookie })
+    assertEquals(listOf("b"), bulkRepo.buildExportRows(clients, setOf("b")).map { it.clientId })
+    try {
+      BulkSpreadsheetCodec.encodeCsvBytes(listOf(rows[0].copy(password = "=unsafe")))
+      throw AssertionError("CSV must reject formula-like secrets")
+    } catch (_: IllegalArgumentException) { }
+    assertTrue(BulkSpreadsheetCodec.encodeXlsxBytes(listOf(rows[0].copy(password = "=unsafe"))).isNotEmpty())
   }
 
   private fun waitForMainCondition(

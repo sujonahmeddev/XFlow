@@ -26,8 +26,9 @@ class FacebookNavigationTest {
     assertFalse(XFlowUrls.isAllowedInAppUrl("http://facebook.com"))
     assertFalse(XFlowUrls.isAllowedInAppUrl("https://facebook.com.example.org"))
     assertFalse(XFlowUrls.isAllowedInAppUrl("https://x.com"))
-    assertEquals(UsernameValidationResult.Valid("jane.doe"), UsernameNormalizer.validate("@jane.doe"))
-    assertEquals("https://m.facebook.com/jane.doe", UsernameNormalizer.toProfileUrl("jane.doe"))
+    assertEquals(UsernameValidationResult.Valid("123456789"), UsernameNormalizer.validate("123456789"))
+    assertEquals("https://m.facebook.com/profile.php?id=123456789", UsernameNormalizer.toProfileUrl("123456789")
+    assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("jane.doe")))
   }
 
   @Test fun legacyAutomationIsDisabled() {

@@ -249,7 +249,7 @@ fun ExportPreviewScreen(
               modifier = Modifier.weight(1f),
             )
             Text(
-              text = row.email,
+              text = if (row.cookie.isBlank()) "—" else if (revealPasswords) row.cookie else "••••••••",
               style = MaterialTheme.typography.bodySmall,
               color = SecondaryTextGray,
               maxLines = 1,

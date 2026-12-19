@@ -628,13 +628,13 @@ class XFlowViewModel(
     }
   }
 
-  fun saveClient(clientName: String, username: String, email: String, notes: String, context: Context? = null) {
+  fun saveClient(clientName: String, username: String, email: String, notes: String, context: Context? = null, password: String = "", cookie: String = "") {
     val editing = _uiState.value.editingClient
     val trimmedName = clientName.trim()
     val normalizedHandle = UsernameNormalizer.normalize(username)
     val trimmedEmail = email.trim()
     val trimmedNotes = notes.trim()
-    if (trimmedName.isEmpty() || normalizedHandle.isEmpty()) return
+    if (trimmedName.isEmpty() || UsernameNormalizer.validate(normalizedHandle) !is UsernameValidationResult.Valid) return
     if (editing == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
       context?.let { Toast.makeText(it, "Separate client sessions require Android 9 or newer.", Toast.LENGTH_LONG).show() }
       return
@@ -648,26 +648,28 @@ class XFlowViewModel(
 
     if (clientAccountRepository != null) {
       viewModelScope.launch {
-        if (editing != null) {
-          clientAccountRepository.updateClient(
-            clientId = editing.id,
-            clientName = trimmedName,
-            username = normalizedHandle,
-            email = trimmedEmail,
-            notes = trimmedNotes,
-          )
-        } else {
-          try {
-            clientAccountRepository.addClient(
-              clientName = trimmedName,
-              username = normalizedHandle,
-              email = trimmedEmail,
-              notes = trimmedNotes,
+        try {
+          val client = if (editing != null) {
+            clientAccountRepository.updateClient(
+              clientId = editing.id, clientName = trimmedName, username = normalizedHandle,
+              email = trimmedEmail, notes = trimmedNotes,
             )
-          } catch (error: IllegalStateException) {
-            context?.let { Toast.makeText(it, error.message, Toast.LENGTH_LONG).show() }
-            _uiState.update { it.copy(isClientEditorOpen = true) }
+          } else {
+            clientAccountRepository.addClient(
+              clientName = trimmedName, username = normalizedHandle, email = trimmedEmail, notes = trimmedNotes,
+            )
           }
+          if (client != null && (password.isNotEmpty() || cookie.isNotEmpty())) {
+            val bulk = bulkClientRepository ?: throw IllegalStateException("Encrypted credential storage is unavailable")
+            try {
+              bulk.saveExportCredentials(client.id, trimmedEmail, password, cookie)
+            } catch (error: Exception) {
+              context?.let { Toast.makeText(it, "Profile saved, but credentials could not be encrypted. Edit the profile to try again.", Toast.LENGTH_LONG).show() }
+            }
+          }
+        } catch (error: IllegalStateException) {
+          context?.let { Toast.makeText(it, error.message, Toast.LENGTH_LONG).show() }
+          _uiState.update { it.copy(isClientEditorOpen = true) }
         }
       }
     } else {

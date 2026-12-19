@@ -5,6 +5,11 @@
     <string name="facebook_signup_title">Create Facebook account</string>
     <string name="facebook_signup_subtitle">Complete signup and verification yourself on Facebook.</string>
 
+    <string name="client_export_password">Password for export (optional)</string>
+    <string name="client_export_cookie">Full cookie for export (optional)</string>
+    <string name="client_export_secret_hint">Encrypted on this device; leave blank to keep the saved value.</string>
+    <string name="client_export_cookie_hint">Paste the cookie yourself. Blank keeps the saved value; cookies may expire.</string>
+
     <!-- Header & Navigation -->
     <string name="cd_x_logo">FBFlow logo</string>
     <string name="cd_open_drawer">Open profile navigation drawer</string>
@@ -13,12 +18,12 @@
     <string name="nav_profile">Profile</string>
     <string name="cd_nav_home">Home feed (tap to open, double-tap to reload)</string>
     <string name="cd_nav_two_factor">Two-factor authentication security settings</string>
-    <string name="cd_nav_profile">Profile (tap to open, double-tap to copy username)</string>
+    <string name="cd_nav_profile">Profile (tap to open, double-tap to copy UID)</string>
 
     <!-- Navigation Drawer -->
     <string name="drawer_close_cd">Close navigation drawer</string>
-    <string name="drawer_username_unset">Tap to set Facebook username</string>
-    <string name="drawer_copy_username_cd">Copy Facebook username</string>
+    <string name="drawer_username_unset">Tap to set Facebook UID</string>
+    <string name="drawer_copy_username_cd">Copy Facebook UID</string>
     <string name="drawer_view_profile">Open Facebook Profile</string>
     <string name="drawer_active_client_label">Client: %1$s</string>
     <string name="drawer_primary_session_label">Primary Session</string>
@@ -31,14 +36,14 @@
     <string name="drawer_client_manager_subtitle">%1$d saved • WebView profiles</string>
 
     <!-- Profile & Username -->
-    <string name="toast_username_copied">Username Copied!</string>
-    <string name="toast_clipboard_failed">Unable to copy username to clipboard.</string>
-    <string name="dialog_username_title">Set Your Facebook Username</string>
-    <string name="dialog_username_subtitle">Enter your Facebook handle so FBFlow can open your profile and copy @username on double-tap.</string>
-    <string name="dialog_username_label">Facebook Username</string>
-    <string name="dialog_username_placeholder">@username</string>
-    <string name="dialog_username_error_empty">Please enter a valid Facebook username.</string>
-    <string name="dialog_username_error_invalid">Use up to 100 letters, numbers, or periods.</string>
+    <string name="toast_username_copied">UID Copied!</string>
+    <string name="toast_clipboard_failed">Unable to copy UID to clipboard.</string>
+    <string name="dialog_username_title">Set Your Facebook UID</string>
+    <string name="dialog_username_subtitle">Enter your numeric Facebook UID to open your profile and copy the UID.</string>
+    <string name="dialog_username_label">Facebook UID</string>
+    <string name="dialog_username_placeholder">UID</string>
+    <string name="dialog_username_error_empty">Please enter your Facebook UID.</string>
+    <string name="dialog_username_error_invalid">Use digits only (up to 32).</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
 
@@ -65,7 +70,7 @@
     <string name="settings_cat_website">Website Preferences</string>
     <string name="settings_cat_website_desc">Session restore and media playback on Facebook</string>
     <string name="settings_cat_app">App Preferences</string>
-    <string name="settings_cat_app_desc">Username shortcuts and Home reload gestures</string>
+    <string name="settings_cat_app_desc">UID shortcuts and Home reload gestures</string>
     <string name="settings_cat_other">Other Preferences &amp; Info</string>
     <string name="settings_cat_other_desc">App version, privacy guarantees, and FBFlow details</string>
     <string name="settings_js_title">Enable JavaScript</string>
@@ -87,9 +92,9 @@
     <string name="settings_restore_session_subtitle">Reopen your last active Facebook page and tab after restart</string>
     <string name="settings_media_autoplay_title">Allow Media Playback</string>
     <string name="settings_media_autoplay_subtitle">Enable seamless video and GIF playback in your Facebook feed</string>
-    <string name="settings_username_title">Facebook Username Configuration</string>
+    <string name="settings_username_title">Facebook UID Configuration</string>
     <string name="settings_username_not_set">Not configured — tap to set</string>
-    <string name="settings_username_hint">Single-tap Profile to open @%1$s • Double-tap Profile to copy</string>
+    <string name="settings_username_hint">Single-tap Profile to open UID %1$s • Double-tap Profile to copy</string>
     <string name="settings_double_tap_reload_title">Double-Tap Home to Reload</string>
     <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active Facebook page</string>
     <string name="settings_app_name_label">App Name</string>
@@ -127,8 +132,8 @@
     <string name="client_editor_edit_title">Edit Client</string>
     <string name="client_field_name">Client Name</string>
     <string name="client_field_name_placeholder">e.g., Acme Studio</string>
-    <string name="client_field_username">Facebook Username</string>
-    <string name="client_field_username_placeholder">@client_handle</string>
+    <string name="client_field_username">Facebook UID</string>
+    <string name="client_field_username_placeholder">Numeric Facebook UID</string>
     <string name="client_field_email">Email (Optional)</string>
     <string name="client_field_email_placeholder">client@company.com</string>
     <string name="client_field_notes">Notes (Optional)</string>
@@ -375,7 +380,7 @@
     <string name="client_badge_2fa_pending">2FA Pending</string>
 
     <!-- Search & Filter -->
-    <string name="client_search_placeholder">Search email or @username…</string>
+    <string name="client_search_placeholder">Search email or UID…</string>
     <string name="filter_all">All</string>
     <string name="filter_completed">Completed</string>
     <string name="filter_pending">Pending</string>
@@ -390,18 +395,18 @@
     <string name="export_mode_selected">Export Selected (%1$d)</string>
     <string name="export_total_accounts">Total Selected Accounts: %1$d</string>
     <string name="export_format_label">File Format</string>
-    <string name="export_warning_banner">Sensitive Data Notice: Exported files contain account passwords in plain text so you can hand them to your client. Store and share exported files securely.</string>
+    <string name="export_warning_banner">Warning: exported files contain plaintext passwords and session cookies. Anyone with them may access the accounts. Store and share securely.</string>
     <string name="export_action_button">Export %1$d Account(s)</string>
     <string name="export_confirm_title">Confirm Password Export</string>
-    <string name="export_confirm_message">You are about to export %1$d completed account(s) including Username, Password, and Email as a %2$s file. Continue?</string>
+    <string name="export_confirm_message">Export %1$d account(s) including UID, password and saved cookie as a %2$s file? Missing credentials or invalid old UIDs remain blank.</string>
     <string name="export_confirm_proceed">Confirm Export</string>
     <string name="export_success_title">Export Completed</string>
     <string name="export_success_location">Saved to: %1$s</string>
     <string name="export_error_none">Only successfully created accounts can be exported.</string>
     <string name="export_error_failed">Export failed: %1$s</string>
-    <string name="export_col_username">Username</string>
+    <string name="export_col_username">UID</string>
     <string name="export_col_password">Password</string>
-    <string name="export_col_email">Email</string>
+    <string name="export_col_email">Full Cookie</string>
     <string name="toast_password_copied">Password Copied!</string>
     <string name="select_mode_toggle">Select</string>
     <string name="select_mode_done">Done</string>

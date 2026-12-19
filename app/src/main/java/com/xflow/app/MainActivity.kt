@@ -688,8 +688,8 @@ fun XFlowApp(viewModel: XFlowViewModel) {
         prefillUsername = uiState.prefillUsername,
         prefillEmail = uiState.prefillEmail,
         onBack = { viewModel.closeClientEditor() },
-        onSaveClient = { name, handle, email, notes ->
-          viewModel.saveClient(name, handle, email, notes, context)
+        onSaveClient = { name, handle, email, notes, password, cookie ->
+          viewModel.saveClient(name, handle, email, notes, context, password, cookie)
         },
       )
     }

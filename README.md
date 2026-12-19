@@ -26,3 +26,7 @@ Use JDK 21 and an Android SDK with API 36 configured:
 ```
 
 The legacy X-oriented tests require updating for FBFlow; their presence does not imply Facebook behavior has been verified. GitHub Actions builds the debug APK on push.
+
+## UID and export
+
+Client profile fields and the profile shortcut accept a numeric Facebook UID. Existing X usernames are not converted: edit each old client and enter its actual UID. The client editor accepts an optional password and cookie pasted by the user; these are encrypted using Android Keystore. Blank fields leave existing secrets unchanged. The app cannot recover a Facebook password from a WebView and does not automatically collect cookies across isolated client processes. Export includes all selected client records as UID, Password, Full Cookie, leaving unavailable values and old non-numeric UIDs blank. Cookies may expire. CSV/XLSX files are plaintext and can grant account access; protect them carefully. For formula-like secrets use XLSX; CSV export refuses unsafe values rather than modifying credentials.

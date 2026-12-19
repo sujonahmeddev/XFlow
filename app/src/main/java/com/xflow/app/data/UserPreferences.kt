@@ -24,7 +24,7 @@ sealed interface UsernameValidationResult {
 }
 
 object UsernameNormalizer {
-  private val validHandleRegex = Regex("^[A-Za-z0-9.]{1,100}$")
+  private val validHandleRegex = Regex("^[0-9]{1,32}$")
 
   fun normalize(raw: String): String {
     var cleaned = raw.trim()
@@ -43,13 +43,13 @@ object UsernameNormalizer {
 
   fun toDisplayHandle(username: String): String {
     val normalized = normalize(username)
-    return if (normalized.isEmpty()) "" else "@$normalized"
+    return normalized
   }
 
   fun toProfileUrl(username: String): String? {
     val result = validate(username)
     return if (result is UsernameValidationResult.Valid) {
-      "https://m.facebook.com/${result.normalizedUsername}"
+      "https://m.facebook.com/profile.php?id=${result.normalizedUsername}"
     } else {
       null
     }

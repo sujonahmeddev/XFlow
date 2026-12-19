@@ -139,6 +139,7 @@ data class ExportRow(
   val username: String,
   val password: String,
   val email: String,
+  val cookie: String = "",
 )
 
 data class ClientMetaUi(

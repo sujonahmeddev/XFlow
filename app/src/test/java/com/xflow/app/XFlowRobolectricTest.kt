@@ -197,7 +197,7 @@ class XFlowRobolectricTest {
       composeTestRule.waitForIdle()
       val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
       assertEquals("123456780", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-      assertEquals("Username Copied!", ShadowToast.getTextOfLatestToast())
+      assertEquals("UID Copied!", ShadowToast.getTextOfLatestToast())
 
       // Expand "Other X Menu Items" section
       composeTestRule.onNodeWithTag("drawer_other_x_toggle").performScrollTo().performClick()
@@ -470,10 +470,10 @@ class XFlowRobolectricTest {
       composeTestRule.onNodeWithTag("nav_tab_profile").performTouchInput { click() }
       composeTestRule.mainClock.advanceTimeBy(500L)
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("username_input_field").performTextInput("  @username123 ")
+      composeTestRule.onNodeWithTag("username_input_field").performTextInput("  123456783 ")
       composeTestRule.onNodeWithTag("username_save_button").performClick()
       composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-        viewModel.uiState.value.username == "username123"
+        viewModel.uiState.value.username == "123456783"
       }
       composeTestRule.onNodeWithTag("nav_tab_home").performClick()
       composeTestRule.mainClock.advanceTimeBy(500L)
@@ -485,8 +485,8 @@ class XFlowRobolectricTest {
       composeTestRule.waitForIdle()
       assertEquals(XFlowTab.HOME, viewModel.uiState.value.currentTab)
       val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      assertEquals("@username123", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-      assertEquals("Username Copied!", ShadowToast.getTextOfLatestToast())
+      assertEquals("123456783", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+      assertEquals("UID Copied!", ShadowToast.getTextOfLatestToast())
 
       // Activity Bundle state save & restore
       val bundle = Bundle()

@@ -350,7 +350,7 @@ class SignupNavigationAndOtpFlowTest {
     )
     assertEquals(XSignupPageState.OTP_VERIFICATION_PAGE, controller.state.value.detectedPageState)
     assertEquals(SingleOtpUiStatus.WAITING_FOR_OTP, controller.state.value.singleOtpStatus)
-    assertEquals(BulkOtpStatus.OTP_SENT, controller.state.value.otpStatus)
+    assertEquals(BulkOtpStatus.PENDING, controller.state.value.otpStatus)
     assertTrue(controller.state.value.isOtpInputActive)
   }
 
@@ -388,13 +388,14 @@ class SignupNavigationAndOtpFlowTest {
     assertFalse(controller.state.value.hasLoginRedirectError)
     assertEquals(SingleOtpUiStatus.SIGNUP_PAGE_LOADING, controller.state.value.singleOtpStatus)
 
-    // Success case: filledOtp = true with no error & no CAPTCHA
+    // Filling the field without a submitted action is not verification.
     controller.handleOtpSubmissionResult(
-      AutomationInspectionResult(
-        isAllowedHost = true,
-        filledOtp = true,
-        pageErrorText = "",
-      ),
+      AutomationInspectionResult(isAllowedHost = true, filledOtp = true),
+    )
+    assertFalse(controller.state.value.hasVerifiedOtpInFlow)
+    // Simulate a later inspection of the next, password page.
+    controller.finishOtpObservation(
+      AutomationInspectionResult(isAllowedHost = true, hasPasswordField = true),
     )
     assertEquals(SingleOtpUiStatus.OTP_VERIFIED, controller.state.value.singleOtpStatus)
     assertEquals(BulkOtpStatus.VERIFIED, controller.state.value.otpStatus)
@@ -443,12 +444,8 @@ class SignupNavigationAndOtpFlowTest {
       assertNull(controller.state.value.createdClientId)
 
       // Now simulate verified OTP -> then completion MUST save to Client Account Manager
-      controller.handleOtpSubmissionResult(
-        AutomationInspectionResult(
-          isAllowedHost = true,
-          filledOtp = true,
-          pageErrorText = "",
-        ),
+      controller.finishOtpObservation(
+        AutomationInspectionResult(isAllowedHost = true, hasPasswordField = true),
       )
       controller.applyInspectionResult(
         AutomationInspectionResult(

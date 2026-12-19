@@ -739,7 +739,7 @@ object XAccountAutomationBridge {
       var path = String(window.location.pathname || '').toLowerCase();
       var hasProfileTab = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]') !== null;
       var hasHomeTab = document.querySelector('a[data-testid="AppTabBar_Home_Link"]') !== null;
-      return (path === '/home' || path === '/home/') || (hasProfileTab && hasHomeTab);
+      return hasProfileTab && hasHomeTab;
     }
 
     function detectLoginPage() {

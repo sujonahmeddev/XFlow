@@ -57,6 +57,7 @@ class AccountCreationController(
   private var pollAttemptCount = 0
   private var pollJob: Job? = null
   private var cooldownJob: Job? = null
+  private var verificationJob: Job? = null
 
   private fun createInitialState(): AccountCreationUiState {
     val day = RandomPasswordGenerator.currentLocalDaySuffix()
@@ -103,19 +104,30 @@ class AccountCreationController(
   }
 
   fun onEmailChanged(value: String) {
+    val changed = !value.trim().equals(_state.value.email.trim(), ignoreCase = true)
+    if (changed) {
+      verificationJob?.cancel()
+      awaitingSignupPageLoad = false
+      cancelPolling()
+    }
     val trimmedNew = value.trim()
     _state.update { current ->
       val emailChanged = !trimmedNew.equals(current.otpSentForEmail, ignoreCase = true)
-      val resetOtp =
-        emailChanged &&
-          current.otpSentForEmail.isNotBlank() &&
-          current.otpStatus != BulkOtpStatus.VERIFIED
+      val resetOtp = changed || (emailChanged && current.otpSentForEmail.isNotBlank())
       if (resetOtp) {
         cancelCooldownTimer()
       }
       current.copy(
         email = value,
         emailError = false,
+        stage = if (resetOtp) AccountCreationStage.IDLE else current.stage,
+        otpCode = if (resetOtp) "" else current.otpCode,
+        hasVerifiedOtpInFlow = if (resetOtp) false else current.hasVerifiedOtpInFlow,
+        hasProgressedThroughSignup = if (resetOtp) false else current.hasProgressedThroughSignup,
+        singleOtpStatus = if (resetOtp) SingleOtpUiStatus.NOT_STARTED else current.singleOtpStatus,
+        detectedPageState = if (resetOtp) XSignupPageState.LOADING else current.detectedPageState,
+        isBusy = if (resetOtp) false else current.isBusy,
+        otpSending = if (resetOtp) false else current.otpSending,
         otpSentForEmail = if (resetOtp) "" else current.otpSentForEmail,
         otpStatus = if (resetOtp) BulkOtpStatus.NOT_STARTED else current.otpStatus,
         otpStatusMessage = if (resetOtp) "" else current.otpStatusMessage,
@@ -259,6 +271,7 @@ class AccountCreationController(
   }
 
   fun resetFlow() {
+    verificationJob?.cancel()
     awaitingSignupPageLoad = false
     awaitingLiveViewInspect = false
     isPollingActive = false
@@ -431,12 +444,12 @@ class AccountCreationController(
             _state.update {
               it.copy(
                 stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-                otpStatus = BulkOtpStatus.OTP_SENT,
+                otpStatus = BulkOtpStatus.PENDING,
                 otpSentForEmail = trimmedEmail,
                 otpSending = false,
                 isBusy = false,
                 error = null,
-                otpStatusMessage = "OTP resend requested for $trimmedEmail. Check your email inbox.",
+                otpStatusMessage = "Resend action clicked; delivery is not confirmed. Check your email inbox.",
               )
             }
           } else {
@@ -541,14 +554,6 @@ class AccountCreationController(
       _state.update { it.copy(currentWebViewUrl = url) }
     }
     if (isPollingActive) {
-      if (url.contains("/home", ignoreCase = true) &&
-        _state.value.hasVerifiedOtpInFlow &&
-        webViewController.isXSessionConnected()
-      ) {
-        cancelPolling()
-        completeAndSaveClient()
-        return
-      }
       if (XAccountAutomationBridge.isOfficialSignupUrl(url) && awaitingSignupPageLoad) {
         awaitingSignupPageLoad = false
         pollJob?.cancel()
@@ -766,14 +771,14 @@ class AccountCreationController(
             otpStatus =
               when {
                 it.hasVerifiedOtpInFlow -> BulkOtpStatus.VERIFIED
-                result.otpConfirmationDetected -> BulkOtpStatus.OTP_SENT
+                result.otpConfirmationDetected -> BulkOtpStatus.PENDING
                 else -> BulkOtpStatus.PENDING
               },
             singleOtpStatus =
               if (it.hasVerifiedOtpInFlow) SingleOtpUiStatus.OTP_VERIFIED else SingleOtpUiStatus.WAITING_FOR_OTP,
             otpStatusMessage =
               if (result.otpConfirmationDetected) {
-                "X confirmed verification email sent to $targetEmail. Enter the 6-digit OTP below."
+                "X shows an email verification prompt. Check your inbox; delivery is not confirmed."
               } else {
                 "OTP input detected on X. Enter the 6-digit code from your email and tap Verify & Continue."
               },
@@ -785,7 +790,7 @@ class AccountCreationController(
         }
       }
       XSignupPageState.SIGNUP_COMPLETED -> {
-        if (_state.value.hasVerifiedOtpInFlow) {
+        if (_state.value.hasVerifiedOtpInFlow && result.hasAuthenticatedHomeIndicators) {
           completeAndSaveClient()
         } else {
           _state.update {
@@ -876,6 +881,7 @@ class AccountCreationController(
     }
 
     cancelPolling()
+    verificationJob?.cancel()
     _state.update {
       it.copy(
         stage = AccountCreationStage.VERIFYING_OTP,
@@ -888,8 +894,12 @@ class AccountCreationController(
       )
     }
 
+    val submittedEmail = current.email.trim()
     XAccountAutomationBridge.runOtpSubmission(webView, cleanedOtp) { result ->
-      handleOtpSubmissionResult(result)
+      if (_state.value.email.trim().equals(submittedEmail, ignoreCase = true) &&
+        _state.value.stage == AccountCreationStage.VERIFYING_OTP) {
+        handleOtpSubmissionResult(result)
+      }
     }
   }
 
@@ -955,10 +965,6 @@ class AccountCreationController(
       }
       return
     }
-    if (_state.value.hasVerifiedOtpInFlow && webViewController.isXSessionConnected()) {
-      completeAndSaveClient()
-      return
-    }
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
@@ -1013,7 +1019,7 @@ class AccountCreationController(
             )
           }
         }
-        result.detectedPageState == XSignupPageState.SIGNUP_COMPLETED && _state.value.hasVerifiedOtpInFlow -> {
+        result.hasAuthenticatedHomeIndicators && _state.value.hasVerifiedOtpInFlow -> {
           completeAndSaveClient()
         }
         else -> {
@@ -1136,7 +1142,7 @@ class AccountCreationController(
           )
         }
       }
-      _state.value.hasVerifiedOtpInFlow && (result.looksCompleted || webViewController.isXSessionConnected()) -> {
+      _state.value.hasVerifiedOtpInFlow && result.hasAuthenticatedHomeIndicators -> {
         cancelPolling()
         completeAndSaveClient()
       }
@@ -1184,12 +1190,12 @@ class AccountCreationController(
             isSignupPageReady = true,
             hasLoginRedirectError = false,
             hasProgressedThroughSignup = true,
-            otpStatus = if (result.otpConfirmationDetected) BulkOtpStatus.OTP_SENT else BulkOtpStatus.PENDING,
+            otpStatus = BulkOtpStatus.PENDING,
             singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_OTP,
             otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
             otpStatusMessage =
               if (result.otpConfirmationDetected) {
-                "OTP Sent to $targetEmail. Enter the 6-digit code below and tap Verify & Continue."
+                "X shows an email verification prompt. Check your inbox; delivery is not confirmed."
               } else {
                 "OTP field detected on X. Enter the 6-digit code and tap Verify & Continue."
               },
@@ -1350,31 +1356,71 @@ class AccountCreationController(
           )
         }
       }
-      result.looksCompleted && _state.value.hasVerifiedOtpInFlow -> completeAndSaveClient()
-      else -> {
+      !result.clickedPrimaryAction -> {
         _state.update {
           it.copy(
-            stage = AccountCreationStage.COMPLETING_ACCOUNT,
-            otpStatus = BulkOtpStatus.VERIFIED,
-            singleOtpStatus = SingleOtpUiStatus.OTP_VERIFIED,
-            hasVerifiedOtpInFlow = true,
-            hasProgressedThroughSignup = true,
-            otpStatusMessage = "OTP Verified! Continuing signup steps automatically…",
-            error = null,
-            otpError = false,
+            stage = AccountCreationStage.AWAITING_EMAIL_OTP,
+            otpStatus = BulkOtpStatus.FAILED,
+            singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+            otpStatusMessage = "Could not submit the code. Open Live View and retry.",
             isBusy = false,
           )
         }
-        // Automatically advance to the password/next step after verification succeeds
-        scope.launch {
-          delay(650L)
-          val wv = webViewController.webView ?: return@launch
-          val pw = _state.value.generatedPassword.ifBlank { passwordStore?.loadPassword().orEmpty() }
-          if (pw.isNotBlank() && XAccountAutomationBridge.isTrustedAccountHost(wv.url)) {
-            XAccountAutomationBridge.runPasswordAndContinueStep(wv, pw) { stepResult ->
-              handlePasswordStepResult(stepResult)
-            }
-          }
+      }
+      else -> {
+        val webView = webViewController.webView
+        if (webView == null) {
+          finishOtpObservation(null)
+          return
+        }
+        verificationJob?.cancel()
+        verificationJob = scope.launch {
+          finishOtpObservation(OtpVerificationObserver.observe(webView))
+        }
+      }
+    }
+  }
+
+  internal fun finishOtpObservation(result: AutomationInspectionResult?) {
+    val outcome = result?.let { OtpVerificationObserver.classify(it) }
+    if (outcome != OtpVerificationObserver.Outcome.VERIFIED) {
+      _state.update {
+        it.copy(
+          stage = if (outcome == OtpVerificationObserver.Outcome.CHALLENGE)
+            AccountCreationStage.VERIFICATION_REQUIRED else AccountCreationStage.AWAITING_EMAIL_OTP,
+          otpStatus = BulkOtpStatus.FAILED,
+          singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
+          otpStatusMessage = when (outcome) {
+            OtpVerificationObserver.Outcome.ERROR -> "Verification failed: ${result?.pageErrorText}"
+            OtpVerificationObserver.Outcome.CHALLENGE -> "Complete the verification challenge in Live View, then retry."
+            OtpVerificationObserver.Outcome.UNTRUSTED -> "Verification stopped: the page is not a trusted signup page."
+            else -> "Verification was not confirmed. Check Live View and retry."
+          },
+          isVerificationChallengeActive = outcome == OtpVerificationObserver.Outcome.CHALLENGE,
+          isBusy = false,
+        )
+      }
+      return
+    }
+    _state.update {
+      it.copy(
+        stage = AccountCreationStage.COMPLETING_ACCOUNT,
+        otpStatus = BulkOtpStatus.VERIFIED,
+        singleOtpStatus = SingleOtpUiStatus.OTP_VERIFIED,
+        hasVerifiedOtpInFlow = true,
+        hasProgressedThroughSignup = true,
+        otpStatusMessage = "Verification step confirmed. Continuing signup…",
+        error = null,
+        otpError = false,
+        isBusy = false,
+      )
+    }
+    scope.launch {
+      val wv = webViewController.webView ?: return@launch
+      val pw = _state.value.generatedPassword.ifBlank { passwordStore?.loadPassword().orEmpty() }
+      if (pw.isNotBlank() && XAccountAutomationBridge.isTrustedAccountHost(wv.url)) {
+        XAccountAutomationBridge.runPasswordAndContinueStep(wv, pw) { stepResult ->
+          handlePasswordStepResult(stepResult)
         }
       }
     }
@@ -1382,7 +1428,7 @@ class AccountCreationController(
 
   private fun handlePasswordStepResult(result: AutomationInspectionResult) {
     when {
-      result.looksCompleted || webViewController.isXSessionConnected() -> completeAndSaveClient()
+      result.hasAuthenticatedHomeIndicators -> completeAndSaveClient()
       result.hasCaptchaChallenge -> {
         _state.update {
           it.copy(

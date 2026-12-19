@@ -403,6 +403,21 @@ class SignupNavigationAndOtpFlowTest {
   }
 
   @Test
+  fun changingEmailClearsVerificationAndOtp() = runTest {
+    val (controller, _) = createController(this)
+    controller.onEmailChanged("first@example.com")
+    controller.onOtpChanged("123456")
+    controller.finishOtpObservation(
+      AutomationInspectionResult(isAllowedHost = true, hasPasswordField = true),
+    )
+    assertTrue(controller.state.value.hasVerifiedOtpInFlow)
+    controller.onEmailChanged("second@example.com")
+    assertFalse(controller.state.value.hasVerifiedOtpInFlow)
+    assertEquals("", controller.state.value.otpCode)
+    assertEquals(BulkOtpStatus.NOT_STARTED, controller.state.value.otpStatus)
+  }
+
+  @Test
   fun test8_webViewRefreshAndNavigationPreserveSingleCreateState() = runTest {
     val (controller, _) = createController(this)
     controller.onEmailChanged("persist@example.com")

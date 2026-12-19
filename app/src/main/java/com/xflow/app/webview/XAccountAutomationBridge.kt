@@ -488,7 +488,8 @@ object XAccountAutomationBridge {
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       try { el.blur(); } catch (e) {}
-      return true;
+      // Framework validation may synchronously reject or rewrite the submitted value.
+      return String(el.value) === String(value);
     }
 
     function detectCaptcha() {
@@ -958,7 +959,9 @@ object XAccountAutomationBridge {
 
         if (res.foundAnyField) {
           res.pageStage = 'DETAILS_FORM';
-          if ($clickPrimaryWhenReady && visibleEmail !== null && res.filledEmail && !res.pageErrorText) {
+          if ($clickPrimaryWhenReady && visibleEmail !== null && res.filledEmail &&
+              String(visibleEmail.value || '').trim().toLowerCase() === $qEmail.toLowerCase() &&
+              !res.pageErrorText) {
             if (nextBtn) {
               nextBtn.click();
               res.clickedPrimaryAction = true;

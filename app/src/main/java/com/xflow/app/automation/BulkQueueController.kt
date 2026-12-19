@@ -84,7 +84,7 @@ class BulkQueueController(
   fun startOrNext(context: Context, specificItemId: String? = null) {
     val repo = bulkRepository ?: return
     // Never select a second item while an earlier client's flow is active.
-    if (_state.value.isQueueRunning && _state.value.activeQueueItemId != null) {
+    if (_state.value.isQueueRunning) {
       _state.update { it.copy(lastError = "Finish, pause, or cancel the active client first.") }
       return
     }
@@ -111,6 +111,9 @@ class BulkQueueController(
       return
     }
 
+    // Claim the in-memory lock before launching the database operation; repeated taps
+    // must not select two READY clients concurrently.
+    _state.update { it.copy(isQueueRunning = true, isBusy = true) }
     scope.launch {
       val item =
         if (specificItemId != null) {
@@ -149,6 +152,10 @@ class BulkQueueController(
         return@launch
       }
 
+      if (_state.value.isPaused) {
+        repo.updateQueueItemState(itemId = item.id, queueStatus = BulkQueueStatus.PAUSED)
+        return@launch
+      }
       cancelCooldownTimer()
       pollAttemptCount = 0
       isPollingActive = true
@@ -188,7 +195,7 @@ class BulkQueueController(
   fun sendOtpForActiveClient(context: Context, forceResend: Boolean = false) {
     val current = _state.value
     val activeId = current.activeQueueItemId ?: return
-    if (current.activeSendingOtp || isPollingActive) return
+    if (current.isPaused || current.activeSendingOtp || isPollingActive) return
     if (forceResend && current.activeResendCooldownSeconds > 0 && current.activeOtpStatus != BulkOtpStatus.REQUEST_FAILED) {
       _state.update {
         it.copy(resendStatusMessage = "Please wait ${current.activeResendCooldownSeconds}s before resending OTP.")
@@ -226,6 +233,7 @@ class BulkQueueController(
       isPollingActive = true
       _state.update {
         it.copy(
+          isQueueRunning = true,
           activeSendingOtp = true,
           activeOtpStatus = BulkOtpStatus.SENDING_OTP,
           isBusy = true,
@@ -268,7 +276,7 @@ class BulkQueueController(
 
   fun retryOtpForItem(item: BulkQueueItemUi, context: Context) {
     val isDifferentItem = _state.value.activeQueueItemId != item.id
-    if (isDifferentItem && (_state.value.isQueueRunning || _state.value.activeSendingOtp || isPollingActive)) {
+    if (isDifferentItem && (_state.value.isQueueRunning || _state.value.isPaused || _state.value.activeSendingOtp || isPollingActive)) {
       _state.update {
         it.copy(lastError = "Finish or pause the active client's OTP request first.")
       }
@@ -319,7 +327,7 @@ class BulkQueueController(
   }
 
   fun retryItem(item: BulkQueueItemUi, context: Context) {
-    if (_state.value.activeSendingOtp || isPollingActive) {
+    if (_state.value.isQueueRunning || _state.value.isPaused || _state.value.activeSendingOtp || isPollingActive) {
       return
     }
     val repo = bulkRepository ?: return
@@ -531,6 +539,7 @@ class BulkQueueController(
   }
 
   private fun handleAutofillResult(itemId: String, result: AutomationInspectionResult) {
+    if (_state.value.activeQueueItemId != itemId || _state.value.isPaused) return
     val repo = bulkRepository ?: return
     when {
       !result.isAllowedHost -> {

@@ -767,7 +767,7 @@ class AccountCreationController(
             isWebViewPageLoading = false,
             navigationErrorMessage = "",
             isCaptchaChallengeDetected = result.hasCaptchaChallenge,
-            otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
+            otpSentForEmail = targetEmail,
             otpStatus =
               when {
                 it.hasVerifiedOtpInFlow -> BulkOtpStatus.VERIFIED
@@ -1192,7 +1192,7 @@ class AccountCreationController(
             hasProgressedThroughSignup = true,
             otpStatus = BulkOtpStatus.PENDING,
             singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_OTP,
-            otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
+            otpSentForEmail = targetEmail,
             otpStatusMessage =
               if (result.otpConfirmationDetected) {
                 "X shows an email verification prompt. Check your inbox; delivery is not confirmed."

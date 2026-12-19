@@ -146,9 +146,9 @@ class AutoAccountCreateRobolectricTest {
 
   @Test
   fun `trusted host check and input validators enforce security boundaries`() {
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://x.com/i/flow/signup"))
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://mobile.x.com/home"))
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://twitter.com/i/flow/signup"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://x.com/i/flow/signup"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://mobile.x.com/home"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://twitter.com/i/flow/signup"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("http://x.com/i/flow/signup"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://evil-x.com/signup"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://x.com.phish.example/"))

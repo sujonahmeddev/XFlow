@@ -21,15 +21,15 @@ class UsernameNormalizerTest {
     assertEquals(UsernameValidationResult.Empty, UsernameNormalizer.validate("@"))
     assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("bad user"))
     assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("user!name"))
-    assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("1234567890123456"))
+    assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("a".repeat(101)))
   }
 
   @Test
   fun `validate accepts valid handles and formats display handle and url`() {
-    val result = UsernameNormalizer.validate(" @XFlow_App99 ")
-    assertEquals(UsernameValidationResult.Valid("XFlow_App99"), result)
-    assertEquals("@XFlow_App99", UsernameNormalizer.toDisplayHandle("XFlow_App99"))
-    assertEquals("https://x.com/XFlow_App99", UsernameNormalizer.toProfileUrl("@XFlow_App99"))
+    val result = UsernameNormalizer.validate(" @FBFlow.App99 ")
+    assertEquals(UsernameValidationResult.Valid("FBFlow.App99"), result)
+    assertEquals("@FBFlow.App99", UsernameNormalizer.toDisplayHandle("FBFlow.App99"))
+    assertEquals("https://m.facebook.com/FBFlow.App99", UsernameNormalizer.toProfileUrl("@FBFlow.App99"))
     assertNull(UsernameNormalizer.toProfileUrl(""))
   }
 }

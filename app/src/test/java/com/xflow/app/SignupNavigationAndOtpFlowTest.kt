@@ -86,7 +86,7 @@ class SignupNavigationAndOtpFlowTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
     // Initially on home/login URL
-    assertEquals("https://x.com", wvController.currentUrl)
+    assertEquals("https://m.facebook.com", wvController.currentUrl)
     controller.openLiveWebViewSheet(context)
 
     assertTrue(controller.state.value.isLiveWebViewSheetOpen)

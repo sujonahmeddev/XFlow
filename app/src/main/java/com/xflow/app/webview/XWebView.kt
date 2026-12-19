@@ -395,7 +395,7 @@ class XWebViewController(
   fun isXSessionConnected(): Boolean {
     return try {
       val cookies = CookieManager.getInstance().getCookie(XFlowUrls.HOME).orEmpty()
-      cookies.split(';').any { it.trim().startsWith("c_user=") }
+      cookies.split(';').map { it.trim() }.any { it.startsWith("c_user=") && it.substringAfter('=').isNotBlank() }
     } catch (_: Exception) {
       false
     }

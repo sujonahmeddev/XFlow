@@ -53,6 +53,11 @@ jobs:
           totals = dict(tests=0, failures=0, errors=0, skipped=0)
           for name in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml'):
               root = ET.parse(name).getroot()
+              for test in root.iter('testcase'):
+                  failure = test.find('failure')
+                  if failure is not None:
+                      detail = failure.get('message', '').replace('%', '%25').replace('\n', '%0A').replace('\r', '%0D')[:800]
+                      print('::warning::' + test.get('classname', '') + '.' + test.get('name', '') + ': ' + detail)
               for key in totals:
                   totals[key] += int(root.get(key, '0'))
           message = 'Full unit tests: ' + ', '.join(f'{k}={v}' for k,v in totals.items())

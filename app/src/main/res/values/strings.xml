@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">XFlow</string>
+    <string name="app_name">FBFlow</string>
 
     <!-- Header & Navigation -->
-    <string name="cd_x_logo">XFlow logo</string>
+    <string name="cd_x_logo">FBFlow logo</string>
     <string name="cd_open_drawer">Open profile navigation drawer</string>
     <string name="nav_home">Home</string>
     <string name="nav_two_factor">2FA</string>
@@ -14,28 +14,28 @@
 
     <!-- Navigation Drawer -->
     <string name="drawer_close_cd">Close navigation drawer</string>
-    <string name="drawer_username_unset">Tap to set X username</string>
-    <string name="drawer_copy_username_cd">Copy X username</string>
-    <string name="drawer_view_profile">Open X Profile</string>
+    <string name="drawer_username_unset">Tap to set Facebook username</string>
+    <string name="drawer_copy_username_cd">Copy Facebook username</string>
+    <string name="drawer_view_profile">Open Facebook Profile</string>
     <string name="drawer_active_client_label">Client: %1$s</string>
     <string name="drawer_primary_session_label">Primary Session</string>
-    <string name="drawer_other_x_items">Other X Menu Items</string>
+    <string name="drawer_other_x_items">More options</string>
     <string name="drawer_other_x_items_subtitle">Expandable shortcuts &amp; tools</string>
-    <string name="drawer_other_x_empty">Menu structure ready for upcoming X shortcuts.</string>
+    <string name="drawer_other_x_empty">More shortcuts may be added later.</string>
     <string name="drawer_settings_privacy">Settings and privacy</string>
     <string name="drawer_settings_privacy_subtitle">Web, WebView, website, and app preferences</string>
     <string name="drawer_client_manager">Client Account Manager</string>
-    <string name="drawer_client_manager_subtitle">%1$d saved • Isolated WebView sessions</string>
+    <string name="drawer_client_manager_subtitle">%1$d saved • WebView profiles</string>
 
     <!-- Profile & Username -->
     <string name="toast_username_copied">Username Copied!</string>
     <string name="toast_clipboard_failed">Unable to copy username to clipboard.</string>
-    <string name="dialog_username_title">Set Your X Username</string>
-    <string name="dialog_username_subtitle">Enter your X handle so XFlow can open your profile and copy @username on double-tap.</string>
-    <string name="dialog_username_label">X Username</string>
+    <string name="dialog_username_title">Set Your Facebook Username</string>
+    <string name="dialog_username_subtitle">Enter your Facebook handle so FBFlow can open your profile and copy @username on double-tap.</string>
+    <string name="dialog_username_label">Facebook Username</string>
     <string name="dialog_username_placeholder">@username</string>
-    <string name="dialog_username_error_empty">Please enter a valid X username.</string>
-    <string name="dialog_username_error_invalid">Use 1–15 letters, numbers, or underscores only.</string>
+    <string name="dialog_username_error_empty">Please enter a valid Facebook username.</string>
+    <string name="dialog_username_error_invalid">Use up to 100 letters, numbers, or periods.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
 
@@ -44,9 +44,9 @@
     <string name="webview_offline_message">Check your Wi-Fi or mobile data connection and try again.</string>
     <string name="webview_error_title">Unable to Load Page</string>
     <string name="webview_error_render_title">WebView Renderer Interrupted</string>
-    <string name="webview_error_render_message">The web renderer stopped unexpectedly. Tap Retry to reload X safely.</string>
+    <string name="webview_error_render_message">The web renderer stopped unexpectedly. Tap Retry to reload Facebook safely.</string>
     <string name="webview_2fa_unavailable_title">Security Settings Unavailable Here</string>
-    <string name="webview_2fa_unavailable_message">X security settings could not be loaded inside the embedded view. You can retry or open the official page in your browser.</string>
+    <string name="webview_2fa_unavailable_message">Facebook security settings could not be loaded inside the embedded view. You can retry or open the official page in your browser.</string>
     <string name="action_retry">Retry</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_open_browser">Open in Browser</string>
@@ -60,58 +60,58 @@
     <string name="settings_cat_webview">WebView Settings</string>
     <string name="settings_cat_webview_desc">Storage, viewport layout, cache, and browser launch</string>
     <string name="settings_cat_website">Website Preferences</string>
-    <string name="settings_cat_website_desc">Session restore and media playback on X</string>
+    <string name="settings_cat_website_desc">Session restore and media playback on Facebook</string>
     <string name="settings_cat_app">App Preferences</string>
     <string name="settings_cat_app_desc">Username shortcuts and Home reload gestures</string>
     <string name="settings_cat_other">Other Preferences &amp; Info</string>
-    <string name="settings_cat_other_desc">App version, privacy guarantees, and XFlow details</string>
+    <string name="settings_cat_other_desc">App version, privacy guarantees, and FBFlow details</string>
     <string name="settings_js_title">Enable JavaScript</string>
-    <string name="settings_js_subtitle">Required for full X timeline, login, and posting features</string>
-    <string name="settings_block_external_title">Keep Navigation Inside X</string>
-    <string name="settings_block_external_subtitle">Block non-X external redirects instead of opening browser</string>
+    <string name="settings_js_subtitle">Required for full Facebook timeline, login, and posting features</string>
+    <string name="settings_block_external_title">Keep Navigation Inside Facebook</string>
+    <string name="settings_block_external_subtitle">Block non-Facebook external redirects instead of opening browser</string>
     <string name="settings_safe_browsing_title">WebView Safe Browsing</string>
     <string name="settings_safe_browsing_subtitle">Verify URLs against security threats when supported</string>
     <string name="settings_dom_storage_title">DOM &amp; Session Storage</string>
-    <string name="settings_dom_storage_subtitle">Keep X web app storage and active login tokens</string>
+    <string name="settings_dom_storage_subtitle">Keep Facebook web app storage and active login tokens</string>
     <string name="settings_wide_viewport_title">Responsive Wide Viewport</string>
-    <string name="settings_wide_viewport_subtitle">Fit X desktop/mobile layout cleanly with pinch zoom</string>
+    <string name="settings_wide_viewport_subtitle">Fit Facebook desktop/mobile layout cleanly with pinch zoom</string>
     <string name="settings_clear_cache_title">Clear WebView Cache</string>
     <string name="settings_clear_cache_subtitle">Free cached page data while keeping your login cookies</string>
     <string name="toast_cache_cleared">WebView cache cleared.</string>
-    <string name="settings_open_x_title">Open X Website</string>
-    <string name="settings_open_x_subtitle">Launch https://x.com in your default external browser</string>
+    <string name="settings_open_x_title">Open Facebook Website</string>
+    <string name="settings_open_x_subtitle">Launch https://m.facebook.com in your default external browser</string>
     <string name="settings_restore_session_title">Restore Last Visited Page</string>
-    <string name="settings_restore_session_subtitle">Reopen your last active X page and tab after restart</string>
+    <string name="settings_restore_session_subtitle">Reopen your last active Facebook page and tab after restart</string>
     <string name="settings_media_autoplay_title">Allow Media Playback</string>
-    <string name="settings_media_autoplay_subtitle">Enable seamless video and GIF playback in your X feed</string>
-    <string name="settings_username_title">X Username Configuration</string>
+    <string name="settings_media_autoplay_subtitle">Enable seamless video and GIF playback in your Facebook feed</string>
+    <string name="settings_username_title">Facebook Username Configuration</string>
     <string name="settings_username_not_set">Not configured — tap to set</string>
     <string name="settings_username_hint">Single-tap Profile to open @%1$s • Double-tap Profile to copy</string>
     <string name="settings_double_tap_reload_title">Double-Tap Home to Reload</string>
-    <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active X page</string>
+    <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active Facebook page</string>
     <string name="settings_app_name_label">App Name</string>
     <string name="settings_app_version_label">App Version</string>
     <string name="settings_privacy_title">Privacy Information</string>
-    <string name="settings_privacy_body">XFlow loads the official X website (https://x.com) directly in Android WebView. Each Client Account runs with an isolated WebView data directory so cookies and sessions never mix. XFlow never collects or transmits your passwords or private tokens.</string>
-    <string name="settings_about_title">About XFlow</string>
-    <string name="settings_about_body">XFlow is a focused, AMOLED-black native Android client for X with isolated multi-client WebView sessions, direct 2FA access, and quick profile controls.</string>
+    <string name="settings_privacy_body">FBFlow opens Facebook in a WebView. Client data is stored on this device; exported files can contain unencrypted passwords. Client sessions require Android 9 or newer and an available session slot.</string>
+    <string name="settings_about_title">About FBFlow</string>
+    <string name="settings_about_body">FBFlow is an independent AMOLED-dark Android WebView client for Facebook with client profiles and security shortcuts.</string>
 
     <!-- Client Account Manager -->
     <string name="client_manager_title">Client Account Manager</string>
     <string name="cd_add_client">Add new client</string>
     <string name="cd_client_actions">Client actions</string>
-    <string name="client_primary_banner_title">Primary XFlow Session</string>
+    <string name="client_primary_banner_title">Primary FBFlow Session</string>
     <string name="client_primary_banner_active">Currently active (Default WebView profile)</string>
-    <string name="client_primary_banner_inactive">Switch back to your personal default XFlow session</string>
+    <string name="client_primary_banner_inactive">Switch back to your personal default FBFlow session</string>
     <string name="client_switch_to_primary">Use Primary</string>
     <string name="client_empty_title">No Client Accounts Saved</string>
-    <string name="client_empty_subtitle">Add a client profile to run X inside its own isolated WebView cookie and storage container.</string>
+    <string name="client_empty_subtitle">Add a client profile to organize Facebook sessions on this device.</string>
     <string name="client_add_cta">Add New Client</string>
     <string name="client_status_active">Active</string>
     <string name="client_status_inactive">Inactive</string>
     <string name="client_connection_connected">Connected</string>
     <string name="client_connection_pending">Not Signed In</string>
-    <string name="client_isolated_slot">Isolated Profile #%1$d</string>
+    <string name="client_isolated_slot">WebView slot #%1$d</string>
     <string name="client_action_switch">Switch Client</string>
     <string name="client_action_open">Open Active Session</string>
     <string name="client_action_edit">Edit Client</string>
@@ -124,7 +124,7 @@
     <string name="client_editor_edit_title">Edit Client</string>
     <string name="client_field_name">Client Name</string>
     <string name="client_field_name_placeholder">e.g., Acme Studio</string>
-    <string name="client_field_username">X Username</string>
+    <string name="client_field_username">Facebook Username</string>
     <string name="client_field_username_placeholder">@client_handle</string>
     <string name="client_field_email">Email (Optional)</string>
     <string name="client_field_email_placeholder">client@company.com</string>
@@ -134,11 +134,11 @@
     <string name="client_error_email_invalid">Please enter a valid email address.</string>
     <string name="client_save_button">Save Client</string>
     <string name="client_save_changes_button">Save Changes</string>
-    <string name="client_isolation_note">Each client receives its own isolated Android WebView data directory so cookies, storage, and X login sessions never overwrite other accounts.</string>
+    <string name="client_isolation_note">Separate client sessions require Android 9 or newer and are limited to 12 slots.</string>
 
     <!-- Remove Client Dialog -->
     <string name="client_remove_title">Remove Client Account?</string>
-    <string name="client_remove_message">Remove %1$s (@%2$s) and its isolated WebView session? Your other client profiles and sessions will remain untouched.</string>
+    <string name="client_remove_message">Remove %1$s (@%2$s)? Its WebView data is removed only when no other profile uses the same slot.</string>
     <string name="client_remove_confirm">Remove</string>
 
     <!-- Auto Account Create Shortcut -->
@@ -152,7 +152,7 @@
     <string name="settings_default_password_unset">Not set — tap to add default password</string>
     <string name="settings_default_password_badge_set">Saved</string>
     <string name="settings_default_password_badge_unset">Not Set</string>
-    <string name="settings_default_password_note">Independent of Client Sessions and X Web Settings. Stored encrypted on this device and preserved when switching or adding clients.</string>
+    <string name="settings_default_password_note">Independent of Client Sessions and Facebook Web Settings. Stored encrypted on this device and preserved when switching or adding clients.</string>
     <string name="dialog_default_password_title_add">Add Default Password</string>
     <string name="dialog_default_password_title_edit">Change Default Password</string>
     <string name="dialog_default_password_subtitle">Saved securely using Android Keystore encryption. Automatically used during Auto Account Create without re-entering.</string>
@@ -197,7 +197,7 @@
     <string name="auto_create_step_counter">Step %1$d of %2$d</string>
     <string name="auto_create_stage_idle">Ready to start. Enter client email and tap Start Account Creation.</string>
     <string name="auto_create_stage_checking">Validating default password, email, and network connection…</string>
-    <string name="auto_create_stage_opening">Opening official X signup page…</string>
+    <string name="auto_create_stage_opening">Opening official Facebook signup page…</string>
     <string name="auto_create_stage_autofilling">Detecting supported form fields and filling profile details…</string>
     <string name="auto_create_stage_awaiting_otp">Waiting for manual Email Verification OTP input.</string>
     <string name="auto_create_stage_verifying_otp">Submitting verification code to X…</string>
@@ -211,16 +211,16 @@
     <string name="auto_create_error_otp_empty">Please enter the Email Verification OTP code.</string>
     <string name="auto_create_error_otp_invalid">OTP appears invalid. Please check the code and re-enter it.</string>
     <string name="auto_create_error_network">No internet connection. Check your network and try again.</string>
-    <string name="auto_create_error_form_not_found">Supported form elements were not found yet. Open Live Verification to inspect or continue on X.</string>
-    <string name="auto_create_error_verification_pending">Verification is still pending. Please finish the required step on X first.</string>
+    <string name="auto_create_error_form_not_found">Supported form elements were not found yet. Open Live Verification to inspect or continue on Facebook.</string>
+    <string name="auto_create_error_verification_pending">Verification is still pending. Please finish the required step on Facebook first.</string>
     <string name="auto_create_error_creation_failed">Account creation could not be completed. %1$s</string>
     <string name="auto_create_success_title">Account Created Successfully</string>
-    <string name="auto_create_success_message">Your new account session is verified on X. Add it to Client Account Manager to organize and manage it separately. Client email and recovery remain under client control.</string>
-    <string name="auto_create_live_webview_title">Official X Verification</string>
+    <string name="auto_create_success_message">Your new account session is verified on Facebook. Add it to Client Account Manager to organize and manage it separately. Client email and recovery remain under client control.</string>
+    <string name="auto_create_live_webview_title">Official Facebook Verification</string>
     <string name="auto_create_live_webview_done">Done / Back</string>
     <string name="auto_create_live_webview_hint">Complete any CAPTCHA, email prompt, or verification directly on X, then return to continue.</string>
     <string name="auto_create_step_1_label">Validate password, email &amp; network</string>
-    <string name="auto_create_step_2_label">Open official X signup flow</string>
+    <string name="auto_create_step_2_label">Open official Facebook signup flow</string>
     <string name="auto_create_step_3_label">Auto-fill name, username, birth date &amp; email</string>
     <string name="auto_create_step_4_label">Enter Email OTP manually</string>
     <string name="auto_create_step_5_label">Verify OTP / manual challenge if prompted</string>
@@ -357,11 +357,11 @@
     <string name="client_profile_bio_label">Bio</string>
     <string name="client_profile_bio_placeholder">Client bio description</string>
     <string name="client_profile_mark_complete">Mark Profile Setup Complete</string>
-    <string name="client_profile_open_x">Open X Profile Settings</string>
+    <string name="client_profile_open_x">Open Facebook Profile Settings</string>
     <string name="client_profile_saved_toast">Profile setup saved.</string>
     <string name="client_two_fa_title">2FA Setup</string>
     <string name="client_two_fa_isolated_note">Stored encrypted specifically for %1$s (@%2$s). Never shared with other clients.</string>
-    <string name="client_two_fa_open_x">Open X 2FA Settings</string>
+    <string name="client_two_fa_open_x">Open Facebook 2FA Settings</string>
     <string name="client_two_fa_save_complete">Save &amp; Mark 2FA Complete</string>
     <string name="client_two_fa_saved_toast">Client 2FA configuration saved.</string>
     <string name="client_two_fa_clear">Clear 2FA Secret</string>
@@ -428,7 +428,7 @@
     <string name="single_create_open_client_manager">Open Client Account Manager</string>
     <string name="auto_create_error_duplicate_email">This email already exists in Client Account Manager. Use a different client email.</string>
     <string name="auto_create_error_pw_gen_failed">Unable to generate a secure random password. Tap Regenerate and retry.</string>
-    <string name="auto_create_error_otp_send_failed">Unable to request OTP right now. Check connection or open Live Verification on X.</string>
+    <string name="auto_create_error_otp_send_failed">Unable to request OTP right now. Check connection or open Live Verification on Facebook.</string>
 
     <!-- Bulk Create Mode & Central OTP -->
     <string name="bulk_create_title">Bulk Create</string>
@@ -447,19 +447,19 @@
     <string name="otp_resend_button">Resend OTP</string>
     <string name="otp_resend_cooldown">Resend in %1$ds</string>
     <string name="otp_send_helper_invalid_email">Enter a valid email address to enable Send OTP.</string>
-    <string name="otp_input_locked_hint">Tap Send OTP (or complete X signup in Live View) to activate the 6-digit OTP field.</string>
+    <string name="otp_input_locked_hint">Tap Send OTP (or complete Facebook signup in Live View) to activate the 6-digit OTP field.</string>
     <string name="otp_field_6digit_placeholder">Enter 6-digit OTP code</string>
     <string name="bulk_queue_retry_otp">Retry OTP</string>
     <string name="bulk_queue_retry_client">Retry Client</string>
     <string name="bulk_otp_sent_banner">OTP Sent to %1$s. Enter the 6-digit code below and tap Verify &amp; Continue.</string>
 
-    <!-- Official X Signup Navigation & Live View Debug -->
+    <!-- Official Facebook Signup Navigation & Live View Debug -->
     <string name="action_open_signup_page">Open Signup Page</string>
     <string name="action_retry_navigation">Retry Navigation</string>
-    <string name="otp_resend_instructions">Need a new code? Open Live View and use X\'s official verification screen to send or resend your email code.</string>
-    <string name="auto_create_error_login_page">X opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.</string>
-    <string name="auto_create_error_signup_unavailable">Official X Signup Page is not open yet. Tap Open Signup Page or Retry Navigation.</string>
+    <string name="otp_resend_instructions">Need a new code? Open Live View and use Facebook\'s official verification screen to send or resend your email code.</string>
+    <string name="auto_create_error_login_page">Facebook opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.</string>
+    <string name="auto_create_error_signup_unavailable">Official Facebook Signup Page is not open yet. Tap Open Signup Page or Retry Navigation.</string>
     <string name="live_view_state_label">Page State: %1$s</string>
     <string name="live_view_url_label">URL: %1$s</string>
-    <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open X\'s Signup Page.</string>
+    <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open Facebook\'s Signup Page.</string>
 </resources>

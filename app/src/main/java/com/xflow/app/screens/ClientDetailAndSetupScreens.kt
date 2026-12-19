@@ -241,16 +241,7 @@ fun ClientDetailsScreen(
             } else {
               Text(stringResource(R.string.client_details_password_none), style = MaterialTheme.typography.bodySmall, color = SecondaryTextGray)
             }
-            OutlinedButton(
-              onClick = { showRegenConfirm = true },
-              shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(1.dp, DividerSubtle),
-              modifier = Modifier.height(48.dp),
-            ) {
-              Icon(Icons.Outlined.Refresh, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.size(6.dp))
-              Text(stringResource(R.string.client_details_regen_password), color = AccentBlue, style = MaterialTheme.typography.labelMedium)
-            }
+
           }
         }
 

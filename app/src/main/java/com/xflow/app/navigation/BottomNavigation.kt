@@ -127,39 +127,8 @@ fun XFlowTopHeader(
 @Composable
 fun XLogoMark(modifier: Modifier = Modifier) {
   val cdLogo = stringResource(R.string.cd_x_logo)
-  Canvas(modifier = modifier.semantics { contentDescription = cdLogo }) {
-    val w = size.width
-    val h = size.height
-    val strokeWidth = w * 0.14f
-
-    // Crisp geometric X mark with subtle blue flow accent
-    val primaryPath =
-      Path().apply {
-        moveTo(w * 0.16f, h * 0.16f)
-        lineTo(w * 0.84f, h * 0.84f)
-      }
-    val crossPath =
-      Path().apply {
-        moveTo(w * 0.84f, h * 0.16f)
-        lineTo(w * 0.16f, h * 0.84f)
-      }
-    drawPath(
-      path = primaryPath,
-      color = PrimaryTextWhite,
-      style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-    )
-    drawPath(
-      path = crossPath,
-      color = PrimaryTextWhite,
-      style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-    )
-    drawLine(
-      color = AccentBlue,
-      start = Offset(w * 0.18f, h * 0.62f),
-      end = Offset(w * 0.82f, h * 0.38f),
-      strokeWidth = strokeWidth * 0.6f,
-      cap = StrokeCap.Round,
-    )
+  Box(modifier = modifier.semantics { contentDescription = cdLogo }, contentAlignment = Alignment.Center) {
+    Text(text = "f", color = AccentBlue, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
   }
 }
 

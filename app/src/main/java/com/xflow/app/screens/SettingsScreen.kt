@@ -326,42 +326,6 @@ fun SettingsScreen(
           )
         }
 
-        // 5. Account Automation -> Default Password (Separate from Web Settings & Client Sessions)
-        ExpandableSettingsCategory(
-          icon = Icons.Outlined.Bolt,
-          title = stringResource(R.string.settings_cat_automation),
-          description = stringResource(R.string.settings_cat_automation_desc),
-          expanded = automationExpanded,
-          onToggleExpand = { automationExpanded = !automationExpanded },
-          testTag = "settings_cat_automation",
-        ) {
-          SettingsActionRow(
-            icon = Icons.Outlined.Lock,
-            iconTint = if (defaultPasswordStatus.isConfigured) SuccessGreen else AccentBlue,
-            title = stringResource(R.string.settings_default_password_title),
-            subtitle =
-              if (defaultPasswordStatus.isConfigured) {
-                stringResource(R.string.settings_default_password_set, defaultPasswordStatus.length)
-              } else {
-                stringResource(R.string.settings_default_password_unset)
-              },
-            trailingBadge =
-              stringResource(
-                if (defaultPasswordStatus.isConfigured) R.string.settings_default_password_badge_set
-                else R.string.settings_default_password_badge_unset,
-              ),
-            onClick = onConfigureDefaultPassword,
-            testTag = "settings_default_password_row",
-          )
-          CategoryDivider()
-          Text(
-            text = stringResource(R.string.settings_default_password_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = SecondaryTextGray,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-          )
-        }
-
         // 6. Other Preferences & Info
         ExpandableSettingsCategory(
           icon = Icons.Outlined.Info,

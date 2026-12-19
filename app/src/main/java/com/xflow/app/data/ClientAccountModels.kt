@@ -11,7 +11,7 @@ data class ClientAccount(
   val processSlot: Int,
   val webviewDataSuffix: String,
   val isConnected: Boolean = false,
-  val lastVisitedUrl: String = "https://x.com",
+  val lastVisitedUrl: String = "https://m.facebook.com",
   val createdAtMillis: Long = System.currentTimeMillis(),
   val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {

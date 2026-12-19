@@ -47,7 +47,7 @@ class ClientAccountRepository(
           val usedSlots = current.clients.map { it.processSlot }.toSet()
           val assignedSlot =
             (1..MAX_ISOLATED_SLOTS).firstOrNull { it !in usedSlots }
-              ?: ((current.clients.size % MAX_ISOLATED_SLOTS) + 1)
+              ?: throw IllegalStateException("All 12 isolated session slots are in use. Remove a client before adding another.")
           val now = System.currentTimeMillis()
           val newClient =
             ClientAccount(
@@ -59,7 +59,7 @@ class ClientAccountRepository(
               processSlot = assignedSlot,
               webviewDataSuffix = suffixForSlot(assignedSlot),
               isConnected = false,
-              lastVisitedUrl = "https://x.com",
+              lastVisitedUrl = "https://m.facebook.com",
               createdAtMillis = now,
               updatedAtMillis = now,
             )
@@ -243,7 +243,7 @@ class ClientAccountRepository(
               webviewDataSuffix =
                 item.optString("webviewDataSuffix").ifBlank { suffixForSlot(slot) },
               isConnected = item.optBoolean("isConnected", false),
-              lastVisitedUrl = item.optString("lastVisitedUrl").ifBlank { "https://x.com" },
+              lastVisitedUrl = item.optString("lastVisitedUrl").ifBlank { "https://m.facebook.com" },
               createdAtMillis = item.optLong("createdAtMillis", 0L),
               updatedAtMillis = item.optLong("updatedAtMillis", 0L),
             )

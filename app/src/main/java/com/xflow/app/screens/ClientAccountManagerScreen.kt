@@ -192,17 +192,6 @@ fun ClientAccountManagerScreen(
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp).testTag("client_manager_title"),
           )
           IconButton(
-            onClick = onOpenAutoAccountCreate,
-            modifier = Modifier.testTag("client_manager_auto_create_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Bolt,
-              contentDescription = stringResource(R.string.cd_auto_account_create),
-              tint = AccentBlue,
-              modifier = Modifier.size(24.dp),
-            )
-          }
-          IconButton(
             onClick = onAddClient,
             modifier = Modifier.testTag("client_manager_add_button"),
           ) {
@@ -234,30 +223,6 @@ fun ClientAccountManagerScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            BulkShortcutPill(
-              icon = Icons.Outlined.UploadFile,
-              label = stringResource(R.string.bulk_quick_import),
-              accent = AccentBlue,
-              testTag = "client_manager_bulk_import_button",
-              onClick = onOpenBulkImport,
-              modifier = Modifier.weight(1f),
-            )
-            BulkShortcutPill(
-              icon = Icons.AutoMirrored.Outlined.ListAlt,
-              label = if (queueCount > 0) "${stringResource(R.string.bulk_quick_queue)} ($queueCount)" else stringResource(R.string.bulk_quick_queue),
-              accent = BadgeAmber,
-              testTag = "client_manager_bulk_queue_button",
-              onClick = onOpenBulkQueue,
-              modifier = Modifier.weight(1f),
-            )
-            BulkShortcutPill(
-              icon = Icons.Outlined.Analytics,
-              label = stringResource(R.string.bulk_quick_dashboard),
-              accent = PrimaryTextWhite,
-              testTag = "client_manager_bulk_dashboard_button",
-              onClick = onOpenBulkDashboard,
-              modifier = Modifier.weight(1f),
-            )
             BulkShortcutPill(
               icon = Icons.Outlined.Download,
               label = stringResource(R.string.bulk_quick_export),

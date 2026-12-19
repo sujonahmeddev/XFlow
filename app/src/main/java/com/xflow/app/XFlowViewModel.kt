@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.os.Build
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -610,13 +611,21 @@ class XFlowViewModel(
     }
   }
 
-  fun saveClient(clientName: String, username: String, email: String, notes: String) {
+  fun saveClient(clientName: String, username: String, email: String, notes: String, context: Context? = null) {
     val editing = _uiState.value.editingClient
     val trimmedName = clientName.trim()
     val normalizedHandle = UsernameNormalizer.normalize(username)
     val trimmedEmail = email.trim()
     val trimmedNotes = notes.trim()
     if (trimmedName.isEmpty() || normalizedHandle.isEmpty()) return
+    if (editing == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+      context?.let { Toast.makeText(it, "Separate client sessions require Android 9 or newer.", Toast.LENGTH_LONG).show() }
+      return
+    }
+    if (editing == null && _uiState.value.clients.size >= ClientAccountRepository.MAX_ISOLATED_SLOTS) {
+      context?.let { Toast.makeText(it, "All 12 session slots are in use. Remove a client first.", Toast.LENGTH_LONG).show() }
+      return
+    }
 
     _uiState.update { it.copy(isClientEditorOpen = false, editingClient = null) }
 
@@ -631,12 +640,17 @@ class XFlowViewModel(
             notes = trimmedNotes,
           )
         } else {
-          clientAccountRepository.addClient(
-            clientName = trimmedName,
-            username = normalizedHandle,
-            email = trimmedEmail,
-            notes = trimmedNotes,
-          )
+          try {
+            clientAccountRepository.addClient(
+              clientName = trimmedName,
+              username = normalizedHandle,
+              email = trimmedEmail,
+              notes = trimmedNotes,
+            )
+          } catch (error: IllegalStateException) {
+            context?.let { Toast.makeText(it, error.message, Toast.LENGTH_LONG).show() }
+            _uiState.update { it.copy(isClientEditorOpen = true) }
+          }
         }
       }
     } else {
@@ -662,7 +676,7 @@ class XFlowViewModel(
           val usedSlots = store.clients.map { it.processSlot }.toSet()
           val slot =
             (1..ClientAccountRepository.MAX_ISOLATED_SLOTS).firstOrNull { it !in usedSlots }
-              ?: ((store.clients.size % ClientAccountRepository.MAX_ISOLATED_SLOTS) + 1)
+              ?: return@update store
           val client =
             ClientAccount(
               id = UUID.randomUUID().toString(),
@@ -714,6 +728,14 @@ class XFlowViewModel(
   }
 
   fun switchClient(client: ClientAccount, context: Context, activity: Activity? = null) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+      Toast.makeText(context, "Separate client sessions require Android 9 or newer.", Toast.LENGTH_LONG).show()
+      return
+    }
+    if (_uiState.value.clients.count { it.processSlot == client.processSlot } > 1) {
+      Toast.makeText(context, "This legacy profile shares a session slot. Remove the duplicate profile before switching.", Toast.LENGTH_LONG).show()
+      return
+    }
     hasUserNavigatedInSession = true
     persistCurrentSessionSyncOrAsync()
     Toast.makeText(

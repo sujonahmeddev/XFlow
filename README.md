@@ -1,71 +1,28 @@
-# XFlow
+# FBFlow
 
-**XFlow** is a native Android application built with Kotlin, Jetpack Compose, and Android WebView, featuring a minimal AMOLED-black interface for accessing X (`https://x.com`), navigating directly to X two-factor authentication security settings, opening your X profile, and copying your `@username` with a double tap.
+FBFlow is an Android WebView client for Facebook, adapted from XFlow. It uses Kotlin, Jetpack Compose and Material 3.
 
-## Key Features
+## Features
 
-- **Home (`https://x.com`)**: Full X experience inside a persistent, session-preserving Android WebView (timeline, search, notifications, messages, posts, login, and logout).
-- **2FA (`https://x.com/settings/security_and_account_access`)**: Direct navigation to X's official security and account access settings while preserving the active session, with an external browser fallback if unavailable.
-- **Profile (Single Tap & Double Tap)**:
-  - **Single Tap**: Opens `https://x.com/<username>` inside the shared WebView (prompts to configure username if unset).
-  - **Double Tap**: Copies `@<username>` to the Android clipboard and displays `"Username Copied!"` without navigating away.
-- **Native Settings**: Configure and normalize your X username (persisted locally via Jetpack DataStore), clear WebView cache without losing login cookies, open X in an external browser, and inspect app/privacy details.
-- **Intelligent Back Navigation**: Navigates backward through WebView history first, returns to Home if on another tab, and exits cleanly when at root.
-- **Security & Privacy**: HTTPS-only (`usesCleartextTraffic="false"`), mixed content disabled, WebView Safe Browsing enabled, and zero collection or transmission of passwords, OTP codes, or backup codes.
+- Facebook mobile home, profile shortcuts, and a link to Meta Accounts Center's two-factor authentication settings.
+- Client profiles, local metadata, export, and per-client TOTP entry. The user signs in and completes security setup directly with Facebook.
+- On Android 9 and later, up to 12 WebView process slots provide separate session directories. New profiles are limited to 12 slots; Android 7–8 cannot use client sessions. Legacy profiles sharing a slot cannot be switched to until duplicates are removed.
 
-## Project Structure
+## Important limitations
 
-```
-XFlow/
-├── .github/workflows/android-build.yml
-├── app/
-│   ├── build.gradle.kts
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── java/com/xflow/app/
-│       │   ├── MainActivity.kt
-│       │   ├── XFlowViewModel.kt
-│       │   ├── data/UserPreferences.kt
-│       │   ├── navigation/BottomNavigation.kt
-│       │   ├── screens/
-│       │   │   ├── HomeScreen.kt
-│       │   │   ├── TwoFactorScreen.kt
-│       │   │   ├── ProfileScreen.kt
-│       │   │   ├── SettingsScreen.kt
-│       │   │   └── UsernameDialog.kt
-│       │   ├── webview/XWebView.kt
-│       │   └── ui/theme/
-│       └── res/
-├── gradle/
-├── build.gradle.kts
-├── settings.gradle.kts
-├── gradlew
-└── gradlew.bat
+- The previous X signup/OTP automation and bulk-creation entry points are disabled. Facebook signup automation has not been implemented or tested.
+- Existing XFlow account records, usernames and sessions are not Facebook accounts. Review or replace them before use. The application ID and local storage names remain unchanged to allow upgrades; old data is not deleted.
+- Client profile setup information is stored locally and is not automatically applied to Facebook. Exported CSV/XLSX files can contain plaintext passwords.
+- Facebook may change its web pages, block embedded browsers or require verification; the 2FA page may redirect to a different location.
+- This is an independent project and is not affiliated with Meta or Facebook.
+
+## Build
+
+Use JDK 21 and an Android SDK with API 36 configured:
+
+```sh
+./gradlew assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
 
-## Tech Stack
-
-- **Package Name**: `com.xflow.app`
-- **Minimum SDK**: Android 7.0 (API 24)
-- **Target / Compile SDK**: Android API 36
-- **Language**: Kotlin
-- **UI**: Jetpack Compose + Material 3 (AMOLED Dark Theme)
-- **Persistence**: Jetpack DataStore Preferences
-- **Build System**: Gradle (Kotlin DSL)
-
-## Local Build & Testing
-
-1. Open the repository in Android Studio (or use the CLI with JDK 21 and Android SDK configured).
-2. Build the debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   ```
-   Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-3. Run unit and Robolectric UI tests:
-   ```bash
-   ./gradlew :app:testDebugUnitTest
-   ```
-
-## GitHub Actions Automatic APK Build
-
-Every push (and manual `workflow_dispatch`) triggers `.github/workflows/android-build.yml`, which sets up JDK 21 and Gradle caching, runs `./gradlew assembleDebug`, and uploads `app/build/outputs/apk/debug/app-debug.apk` as the downloadable **`XFlow-APK`** artifact in the GitHub Actions run summary.
+The legacy X-oriented tests require updating for FBFlow; their presence does not imply Facebook behavior has been verified. GitHub Actions builds the debug APK on push.

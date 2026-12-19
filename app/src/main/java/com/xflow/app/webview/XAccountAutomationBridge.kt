@@ -52,17 +52,8 @@ object XAccountAutomationBridge {
 
   const val X_SIGNUP_URL = "https://x.com/i/flow/signup"
 
-  fun isTrustedAccountHost(url: String?): Boolean {
-    if (url.isNullOrBlank()) return false
-    val uri = Uri.parse(url)
-    val scheme = uri.scheme?.lowercase() ?: return false
-    if (scheme != "https") return false
-    val host = uri.host?.lowercase() ?: return false
-    return host == "x.com" ||
-      host.endsWith(".x.com") ||
-      host == "twitter.com" ||
-      host.endsWith(".twitter.com")
-  }
+  // X-specific DOM automation is disabled in FBFlow until a Facebook flow is implemented.
+  fun isTrustedAccountHost(url: String?): Boolean = false
 
   fun isOfficialSignupUrl(url: String?): Boolean {
     if (!isTrustedAccountHost(url)) return false

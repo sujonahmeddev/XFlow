@@ -456,16 +456,6 @@ private fun NavigationDrawerContent(
         testTag = "drawer_client_manager_item",
       )
 
-      // Section 5: Auto Account Create (Separate screen with Single + Bulk modes)
-      DrawerMenuItem(
-        icon = Icons.Filled.Bolt,
-        iconTint = AccentBlue,
-        title = stringResource(R.string.drawer_auto_create),
-        subtitle = stringResource(R.string.drawer_auto_create_subtitle),
-        onClick = onOpenAutoAccountCreate,
-        testTag = "drawer_auto_create_item",
-      )
-
       Spacer(modifier = Modifier.height(8.dp))
     }
   }

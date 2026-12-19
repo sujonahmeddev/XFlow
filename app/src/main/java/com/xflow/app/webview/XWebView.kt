@@ -87,10 +87,10 @@ import com.xflow.app.ui.theme.SecondaryTextGray
 import com.xflow.app.ui.theme.SurfaceDark
 
 object XFlowUrls {
-  const val HOME = "https://x.com"
-  const val TWO_FACTOR_SECURITY = "https://x.com/settings/security_and_account_access"
+  const val HOME = "https://m.facebook.com"
+  const val TWO_FACTOR_SECURITY = "https://accountscenter.facebook.com/password_and_security/two_factor/"
 
-  fun profileUrl(username: String): String = "https://x.com/$username"
+  fun profileUrl(username: String): String = "https://m.facebook.com/$username"
 
   fun isHomeUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
@@ -106,22 +106,13 @@ object XFlowUrls {
     val scheme = uri.scheme?.lowercase() ?: return false
     if (scheme != "https") return false
     val host = uri.host?.lowercase() ?: return false
-    return isXHost(host) ||
-      host == "t.co" ||
-      host == "accounts.google.com" ||
-      host.endsWith(".accounts.google.com") ||
-      host == "appleid.apple.com" ||
-      host.endsWith(".cloudflare.com") ||
-      host == "challenges.cloudflare.com" ||
-      host.endsWith(".arkoselabs.com") ||
-      host.endsWith(".funcaptcha.com")
+    return isXHost(host)
   }
 
   private fun isXHost(host: String): Boolean {
-    return host == "x.com" ||
-      host.endsWith(".x.com") ||
-      host == "twitter.com" ||
-      host.endsWith(".twitter.com")
+    return host == "facebook.com" || host.endsWith(".facebook.com") ||
+      host == "fb.com" || host.endsWith(".fb.com")
+
   }
 }
 
@@ -403,7 +394,7 @@ class XWebViewController(
   fun isXSessionConnected(): Boolean {
     return try {
       val cookies = CookieManager.getInstance().getCookie(XFlowUrls.HOME).orEmpty()
-      cookies.contains("auth_token=") || cookies.contains("twid=")
+      cookies.split(';').any { it.trim().startsWith("c_user=") }
     } catch (_: Exception) {
       false
     }

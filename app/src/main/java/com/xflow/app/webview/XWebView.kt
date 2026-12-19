@@ -11,6 +11,9 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -59,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -164,6 +168,13 @@ class XWebViewController(
   var activePreferences by mutableStateOf(AppPreferencesState())
     private set
 
+  var webViewGeneration by mutableIntStateOf(0)
+    private set
+
+  var useSoftwareLayerFallback by mutableStateOf(false)
+    private set
+
+  private var rendererCrashCount: Int = 0
   private var pendingUrl: String? = XFlowUrls.HOME
   private var pendingRestoreBundle: Bundle? = null
   private var isTwoFactorMode: Boolean = false
@@ -172,6 +183,8 @@ class XWebViewController(
   var filePickerLauncher: ((String) -> Unit)? = null
   var onSessionPageCommitted: ((url: String, isConnected: Boolean) -> Unit)? = null
   var onPageLoadFinishedListener: ((url: String) -> Unit)? = null
+  var onUrlVisitedListener: ((url: String) -> Unit)? = null
+  var onPageLoadErrorListener: ((description: String) -> Unit)? = null
 
   @SuppressLint("SetJavaScriptEnabled")
   fun applyPreferences(prefs: AppPreferencesState) {
@@ -416,6 +429,7 @@ class XWebViewController(
         lastHomeUrl = url
       }
       if (errorState is WebViewErrorState.None && XFlowUrls.isAllowedInAppUrl(url)) {
+        rendererCrashCount = 0
         onSessionPageCommitted?.invoke(url, isXSessionConnected())
         onPageLoadFinishedListener?.invoke(url)
       }
@@ -438,6 +452,20 @@ class XWebViewController(
         !isNetworkAvailable(context) -> WebViewErrorState.Offline
         else -> WebViewErrorState.LoadFailed(description)
       }
+    onPageLoadErrorListener?.invoke(description)
+  }
+
+  fun onUrlVisited(url: String?) {
+    if (!url.isNullOrBlank()) {
+      currentUrl = url
+      if (XFlowUrls.isHomeUrl(url)) {
+        lastHomeUrl = url
+      }
+      if (XFlowUrls.isAllowedInAppUrl(url)) {
+        onUrlVisitedListener?.invoke(url)
+      }
+    }
+    canGoBack = webView?.canGoBack() == true
   }
 
   fun onMainFrameHttpError(statusCode: Int) {
@@ -447,20 +475,55 @@ class XWebViewController(
     }
   }
 
-  fun onRendererGone(failedView: WebView) {
-    val resumeUrl = failedView.url ?: pendingUrl ?: XFlowUrls.HOME
+  fun onRendererGone(failedView: WebView, didCrash: Boolean = true) {
+    if (webView != null && webView !== failedView) {
+      return
+    }
+    val resumeUrl =
+      runCatching { failedView.url }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?: pendingUrl
+        ?: currentUrl.ifBlank { XFlowUrls.HOME }
     (failedView.parent as? ViewGroup)?.removeView(failedView)
-    failedView.destroy()
+    // Destroy asynchronously outside Chromium's onRenderProcessGone callback to avoid re-entrancy crashes
+    val destroyAction = {
+      runCatching {
+        failedView.stopLoading()
+        failedView.destroy()
+      }
+      Unit
+    }
+    val mainLooper = Looper.getMainLooper()
+    if (mainLooper != null) {
+      Handler(mainLooper).post(destroyAction)
+    } else {
+      destroyAction()
+    }
     webView = null
     pendingUrl = resumeUrl
-    isLoading = false
-    errorState = WebViewErrorState.RendererCrashed
+    rendererCrashCount += 1
+
+    if (rendererCrashCount <= 1) {
+      if (didCrash) {
+        useSoftwareLayerFallback = true
+      }
+      errorState = WebViewErrorState.None
+      isLoading = true
+      loadProgress = 10
+      webViewGeneration += 1
+    } else {
+      useSoftwareLayerFallback = true
+      isLoading = false
+      errorState = WebViewErrorState.RendererCrashed
+    }
   }
 
   fun recoverFromCrash() {
+    rendererCrashCount = 0
+    useSoftwareLayerFallback = true
     errorState = WebViewErrorState.None
     isLoading = true
     loadProgress = 10
+    webViewGeneration += 1
   }
 
   fun onResume() {
@@ -536,6 +599,14 @@ private fun createConfiguredWebView(
     isFocusable = true
     isFocusableInTouchMode = true
 
+    if (controller.useSoftwareLayerFallback) {
+      setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+    }
+
     settings.apply {
       javaScriptEnabled = prefs.jsEnabled
       domStorageEnabled = prefs.domStorageEnabled
@@ -589,6 +660,11 @@ private fun createConfiguredWebView(
           controller.onPageFinished(url)
         }
 
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+          super.doUpdateVisitedHistory(view, url, isReload)
+          controller.onUrlVisited(url)
+        }
+
         override fun onReceivedError(
           view: WebView?,
           request: WebResourceRequest?,
@@ -615,7 +691,13 @@ private fun createConfiguredWebView(
           detail: RenderProcessGoneDetail?,
         ): Boolean {
           if (view != null) {
-            controller.onRendererGone(view)
+            val didCrash =
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                detail?.didCrash() ?: true
+              } else {
+                true
+              }
+            controller.onRendererGone(view, didCrash = didCrash)
           }
           return true
         }
@@ -680,21 +762,23 @@ fun XWebViewContainer(
 
   Box(modifier = modifier.fillMaxSize().background(AmoledBlack)) {
     if (controller.errorState !is WebViewErrorState.RendererCrashed) {
-      AndroidView(
-        factory = { ctx ->
-          controller.webView?.also { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
-          } ?: createConfiguredWebView(ctx, controller).also { created ->
-            controller.attachWebView(created)
-          }
-        },
-        update = { view ->
-          if (controller.webView !== view) {
-            controller.attachWebView(view)
-          }
-        },
-        modifier = Modifier.fillMaxSize().testTag("x_webview"),
-      )
+      key(controller.webViewGeneration) {
+        AndroidView(
+          factory = { ctx ->
+            controller.webView?.also { existing ->
+              (existing.parent as? ViewGroup)?.removeView(existing)
+            } ?: createConfiguredWebView(ctx, controller).also { created ->
+              controller.attachWebView(created)
+            }
+          },
+          update = { view ->
+            if (controller.webView !== view) {
+              controller.attachWebView(view)
+            }
+          },
+          modifier = Modifier.fillMaxSize().testTag("x_webview"),
+        )
+      }
     }
 
     AnimatedVisibility(

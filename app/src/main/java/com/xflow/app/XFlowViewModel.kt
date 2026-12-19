@@ -140,6 +140,14 @@ class XFlowViewModel(
       accountCreationController.onWebViewPageFinished(url)
       bulkQueueController.onWebViewPageFinished(url)
     }
+    webViewController.onUrlVisitedListener = { url ->
+      accountCreationController.onWebViewUrlVisited(url)
+      bulkQueueController.onWebViewUrlVisited(url)
+    }
+    webViewController.onPageLoadErrorListener = { desc ->
+      accountCreationController.onWebViewLoadError(desc)
+      bulkQueueController.onWebViewLoadError(desc)
+    }
 
     viewModelScope.launch {
       repoFlow.collect { store ->

@@ -438,4 +438,18 @@
     <!-- Client Details ID & Date -->
     <string name="client_details_id_label">ID: %1$s</string>
     <string name="client_details_created_date">Created: %1$s</string>
+
+    <!-- OTP Send Request & Retry Controls -->
+    <string name="otp_send_button">Send OTP</string>
+    <string name="otp_sending_button">Sending OTP…</string>
+    <string name="otp_sent_button">OTP Sent</string>
+    <string name="otp_retry_send_button">Retry OTP</string>
+    <string name="otp_resend_button">Resend OTP</string>
+    <string name="otp_resend_cooldown">Resend in %1$ds</string>
+    <string name="otp_send_helper_invalid_email">Enter a valid email address to enable Send OTP.</string>
+    <string name="otp_input_locked_hint">Tap Send OTP (or complete X signup in Live View) to activate the 6-digit OTP field.</string>
+    <string name="otp_field_6digit_placeholder">Enter 6-digit OTP code</string>
+    <string name="bulk_queue_retry_otp">Retry OTP</string>
+    <string name="bulk_queue_retry_client">Retry Client</string>
+    <string name="bulk_otp_sent_banner">OTP Sent to %1$s. Enter the 6-digit code below and tap Verify &amp; Continue.</string>
 </resources>

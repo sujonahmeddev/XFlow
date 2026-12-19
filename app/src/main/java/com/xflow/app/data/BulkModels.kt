@@ -14,11 +14,13 @@ enum class BulkQueueStatus(val label: String) {
 
 enum class BulkOtpStatus(val label: String) {
   NOT_STARTED("Not Started"),
+  SENDING_OTP("Sending OTP..."),
   OTP_SENT("OTP Sent"),
   PENDING("Waiting for OTP"),
-  VERIFYING("Verifying"),
-  VERIFIED("Verified"),
-  FAILED("Failed"),
+  VERIFYING("Verifying OTP..."),
+  VERIFIED("OTP Verified"),
+  REQUEST_FAILED("Request Failed"),
+  FAILED("Verification Failed"),
 }
 
 enum class AutoCreateMode {

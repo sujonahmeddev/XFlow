@@ -330,6 +330,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
             onClearDone = { viewModel.bulkWorkspace.clearFinishedQueueItems() },
             onToggleRevealPassword = { id -> viewModel.bulkWorkspace.toggleRevealQueuePassword(id) },
             onEnterOtp = { item -> viewModel.bulkQueueController.openOtpForItem(item) },
+            onRetryOtpItem = { item -> viewModel.bulkQueueController.retryOtpForItem(item, context) },
             onRetryItem = { item -> viewModel.bulkQueueController.retryItem(item, context) },
             onCancelItem = { item -> viewModel.bulkQueueController.cancelItem(item.id) },
             onOpenClient = { item ->
@@ -344,11 +345,17 @@ fun XFlowApp(viewModel: XFlowViewModel) {
               if (client != null) viewModel.bulkWorkspace.openClientDetails(client)
             },
             onOpenLiveVerification = { viewModel.bulkQueueController.openLiveVerification() },
+            onSendActiveOtp = { viewModel.bulkQueueController.sendOtpForActiveClient(context) },
+            onOtpChanged = { viewModel.bulkQueueController.onOtpInputChanged(it) },
+            onVerifyActiveOtp = { id -> viewModel.bulkQueueController.submitOtpForActiveClient(context, id) },
+            onResendActiveOtp = { viewModel.bulkQueueController.resendOtpForActiveClient(context) },
+            onCheckActiveCompletion = { viewModel.bulkQueueController.checkAndFinalizeActiveClient(context) },
           )
         BulkOverlayRoute.OTP_VERIFICATION ->
           BulkOtpVerificationScreen(
             state = bulkAutoState,
             onBack = { viewModel.bulkWorkspace.handleBack() },
+            onSendOtp = { viewModel.bulkQueueController.sendOtpForActiveClient(context) },
             onOtpChanged = { viewModel.bulkQueueController.onOtpInputChanged(it) },
             onVerifyOtp = { id -> viewModel.bulkQueueController.submitOtpForActiveClient(context, id) },
             onResendOtp = { viewModel.bulkQueueController.resendOtpForActiveClient(context) },
@@ -471,6 +478,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
             onUsernameChange = { viewModel.accountCreationController.onUsernameChanged(it) },
             onRegenerateProfile = { viewModel.accountCreationController.regenerateProfileDraft() },
             onStartCreation = { viewModel.accountCreationController.startAccountCreation(context) },
+            onSendOtp = { viewModel.accountCreationController.sendOtpRequest(context) },
             onVerifyOtp = { viewModel.accountCreationController.submitOtpVerification(context) },
             onResendOtp = { viewModel.accountCreationController.resendOtp(context) },
             onApplyPasswordAndContinue = {
@@ -492,6 +500,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
             onOpenExportAll = {
               viewModel.bulkWorkspace.openExportPreview(ExportMode.ALL_COMPLETED, targetIds = null)
             },
+            onSendOtp = { viewModel.bulkQueueController.sendOtpForActiveClient(context) },
             onOtpChanged = { viewModel.bulkQueueController.onOtpInputChanged(it) },
             onVerifyOtp = { id -> viewModel.bulkQueueController.submitOtpForActiveClient(context, id) },
             onResendOtp = { viewModel.bulkQueueController.resendOtpForActiveClient(context) },

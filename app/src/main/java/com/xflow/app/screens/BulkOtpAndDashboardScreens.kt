@@ -64,6 +64,7 @@ private val DashAmber = Color(0xFFF59E0B)
 fun BulkOtpVerificationScreen(
   state: BulkAutomationState,
   onBack: () -> Unit,
+  onSendOtp: () -> Unit = {},
   onOtpChanged: (String) -> Unit,
   onVerifyOtp: (String) -> Unit,
   onResendOtp: () -> Unit,
@@ -100,16 +101,23 @@ fun BulkOtpVerificationScreen(
           otpValue = state.otpInput,
           otpStatus = state.activeOtpStatus,
           isBusy = state.isBusy,
+          isSendingOtp = state.activeSendingOtp,
+          canSendOtp = state.activeEmail.isNotBlank(),
+          isOtpInputEnabled = state.isOtpInputActive,
+          resendCooldownSeconds = state.activeResendCooldownSeconds,
           isError = !state.otpErrorMessage.isNullOrBlank(),
           errorMessage = state.otpErrorMessage,
           statusMessage =
             state.resendStatusMessage?.takeIf { it.isNotBlank() }
+              ?: state.statusMessage.takeIf { it.isNotBlank() }
               ?: stringResource(R.string.bulk_otp_isolated_note, state.activeClientNumber, state.activeEmail),
+          onSendOtpClick = onSendOtp,
           onOtpChanged = onOtpChanged,
           onVerifyClick = { if (activeId.isNotEmpty()) onVerifyOtp(activeId) },
           onResendClick = onResendOtp,
           onOpenLiveView = onOpenLiveVerification,
           onVerifyCompletion = onCheckCompletion,
+          sendButtonTestTag = "bulk_otp_send_button",
           inputTestTag = "bulk_otp_input",
           verifyButtonTestTag = "bulk_otp_verify_button",
         )

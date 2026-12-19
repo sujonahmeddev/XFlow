@@ -20,6 +20,7 @@ import com.xflow.app.webview.XAccountAutomationBridge
 import com.xflow.app.webview.XWebViewController
 import com.xflow.app.webview.isNetworkAvailable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,11 +31,11 @@ import kotlinx.coroutines.launch
 /**
  * Coordinates the Single Account Creation workflow:
  * - Generates a unique per-account Random Password ending with today's local day (-DD)
- * - Checks for duplicate emails before starting
- * - Uses XWebViewController + XAccountAutomationBridge strictly on HTTPS x.com/twitter.com
- * - Tracks OTP send/wait/verify states clearly for the Central OTP Input Card
- * - Never bypasses verification/CAPTCHA and only marks COMPLETED after verified session state
- * - Automatically saves verified accounts into Client Account Manager with encrypted password
+ * - Checks for duplicate emails before starting or requesting OTP
+ * - Supports both explicit Send OTP button and automatic signup flow polling across React SPA steps
+ * - Prevents unnecessary duplicate OTP requests for the same email while enforcing a 30s resend cooldown
+ * - Never shows "OTP Sent" until X actually exposes the OTP field or confirmation banner
+ * - Advances cleanly after OTP verification and auto-saves verified accounts into Client Account Manager
  */
 class AccountCreationController(
   private val scope: CoroutineScope,
@@ -49,6 +50,10 @@ class AccountCreationController(
   val state: StateFlow<AccountCreationUiState> = _state.asStateFlow()
 
   private var awaitingSignupPageLoad = false
+  private var isPollingActive = false
+  private var pollAttemptCount = 0
+  private var pollJob: Job? = null
+  private var cooldownJob: Job? = null
 
   private fun createInitialState(): AccountCreationUiState {
     val day = RandomPasswordGenerator.currentLocalDaySuffix()
@@ -95,16 +100,29 @@ class AccountCreationController(
   }
 
   fun onEmailChanged(value: String) {
-    _state.update {
-      it.copy(
+    val trimmedNew = value.trim()
+    _state.update { current ->
+      val emailChanged = !trimmedNew.equals(current.otpSentForEmail, ignoreCase = true)
+      val resetOtp =
+        emailChanged &&
+          current.otpSentForEmail.isNotBlank() &&
+          current.otpStatus != BulkOtpStatus.VERIFIED
+      if (resetOtp) {
+        cancelCooldownTimer()
+      }
+      current.copy(
         email = value,
         emailError = false,
+        otpSentForEmail = if (resetOtp) "" else current.otpSentForEmail,
+        otpStatus = if (resetOtp) BulkOtpStatus.NOT_STARTED else current.otpStatus,
+        otpStatusMessage = if (resetOtp) "" else current.otpStatusMessage,
+        otpResendCooldownSeconds = if (resetOtp) 0 else current.otpResendCooldownSeconds,
         error =
           if (
-            it.error == AccountCreationError.EmailEmpty ||
-              it.error == AccountCreationError.EmailInvalid ||
-              it.error == AccountCreationError.DuplicateEmail
-          ) null else it.error,
+            current.error == AccountCreationError.EmailEmpty ||
+              current.error == AccountCreationError.EmailInvalid ||
+              current.error == AccountCreationError.DuplicateEmail
+          ) null else current.error,
       )
     }
   }
@@ -114,7 +132,14 @@ class AccountCreationController(
       it.copy(
         otpCode = value,
         otpError = false,
-        otpStatusMessage = "",
+        otpStatus =
+          if (it.otpStatus == BulkOtpStatus.OTP_SENT && value.isNotBlank()) {
+            BulkOtpStatus.PENDING
+          } else {
+            it.otpStatus
+          },
+        otpStatusMessage =
+          if (it.otpStatus == BulkOtpStatus.FAILED) "" else it.otpStatusMessage,
         error =
           if (
             it.error == AccountCreationError.OtpEmpty ||
@@ -146,10 +171,23 @@ class AccountCreationController(
 
   fun resetFlow() {
     awaitingSignupPageLoad = false
+    isPollingActive = false
+    pollAttemptCount = 0
+    pollJob?.cancel()
+    pollJob = null
+    cancelCooldownTimer()
     _state.value = createInitialState()
   }
 
   fun startAccountCreation(context: Context) {
+    sendOtpRequest(context = context, forceResend = false)
+  }
+
+  /**
+   * Validates email/password/network, opens X signup if needed, fills the form across SPA transitions,
+   * and triggers the supported X signup Next/Continue/Sign-up action to request an Email OTP.
+   */
+  fun sendOtpRequest(context: Context, forceResend: Boolean = false) {
     val current = _state.value
     val trimmedEmail = current.email.trim()
     if (trimmedEmail.isEmpty()) {
@@ -159,6 +197,7 @@ class AccountCreationController(
           emailError = true,
           error = AccountCreationError.EmailEmpty,
           isBusy = false,
+          otpSending = false,
         )
       }
       return
@@ -170,6 +209,7 @@ class AccountCreationController(
           emailError = true,
           error = AccountCreationError.EmailInvalid,
           isBusy = false,
+          otpSending = false,
         )
       }
       return
@@ -187,6 +227,37 @@ class AccountCreationController(
           emailError = true,
           error = AccountCreationError.DuplicateEmail,
           isBusy = false,
+          otpSending = false,
+        )
+      }
+      return
+    }
+
+    // Duplicate OTP request guard for the exact same email
+    if (current.otpSending || isPollingActive) {
+      return
+    }
+    if (
+      !forceResend &&
+        current.otpSentForEmail.equals(trimmedEmail, ignoreCase = true) &&
+        (current.otpStatus == BulkOtpStatus.OTP_SENT ||
+          current.otpStatus == BulkOtpStatus.PENDING)
+    ) {
+      _state.update {
+        it.copy(
+          otpStatusMessage =
+            "OTP already requested for $trimmedEmail. Enter the code or use Resend OTP after cooldown.",
+        )
+      }
+      return
+    }
+
+    // Cooldown guard when resending
+    if (forceResend && current.otpResendCooldownSeconds > 0 && current.otpStatus != BulkOtpStatus.REQUEST_FAILED) {
+      _state.update {
+        it.copy(
+          otpStatusMessage =
+            "Please wait ${current.otpResendCooldownSeconds}s before requesting another OTP.",
         )
       }
       return
@@ -198,8 +269,10 @@ class AccountCreationController(
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.REQUEST_FAILED,
           error = AccountCreationError.PasswordGenerationFailed,
           isBusy = false,
+          otpSending = false,
         )
       }
       return
@@ -209,19 +282,27 @@ class AccountCreationController(
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.REQUEST_FAILED,
+          otpStatusMessage = "No internet connection. Check your network and retry.",
           error = AccountCreationError.NetworkError,
           isBusy = false,
+          otpSending = false,
         )
       }
       return
     }
 
+    pollJob?.cancel()
+    pollAttemptCount = 0
+    isPollingActive = true
+
     _state.update {
       it.copy(
         stage = AccountCreationStage.OPENING_SIGNUP,
         generatedPassword = passwordToUse,
-        otpStatus = BulkOtpStatus.NOT_STARTED,
-        otpStatusMessage = "",
+        otpStatus = BulkOtpStatus.SENDING_OTP,
+        otpStatusMessage = "Sending OTP request via X signup for $trimmedEmail…",
+        otpSending = true,
         createdClientId = null,
         createdClientName = null,
         error = null,
@@ -230,13 +311,14 @@ class AccountCreationController(
         isBusy = true,
         isVerificationChallengeActive = false,
         filledFieldsSummary = emptyList(),
-        statusMessage = "",
+        statusMessage = "Loading official X signup form…",
       )
     }
 
     val webView = webViewController.webView
     if (webView == null) {
       awaitingSignupPageLoad = true
+      scheduleLoadTimeout()
       webViewController.loadUrl(
         XAccountAutomationBridge.X_SIGNUP_URL,
         force = true,
@@ -250,9 +332,33 @@ class AccountCreationController(
       XAccountAutomationBridge.isTrustedAccountHost(currentUrl) &&
         currentUrl.contains("/i/flow/signup", ignoreCase = true)
     ) {
-      runAutofillOnCurrentPage()
+      if (forceResend) {
+        // If already on the OTP step, try X's resend control first before falling back to full form flow
+        XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
+          if (clicked) {
+            isPollingActive = false
+            startResendCooldown()
+            _state.update {
+              it.copy(
+                stage = AccountCreationStage.AWAITING_EMAIL_OTP,
+                otpStatus = BulkOtpStatus.OTP_SENT,
+                otpSentForEmail = trimmedEmail,
+                otpSending = false,
+                isBusy = false,
+                error = null,
+                otpStatusMessage = "OTP resend requested for $trimmedEmail. Check your email inbox.",
+              )
+            }
+          } else {
+            runAutofillPollStep()
+          }
+        }
+      } else {
+        runAutofillPollStep()
+      }
     } else {
       awaitingSignupPageLoad = true
+      scheduleLoadTimeout()
       webViewController.loadUrl(
         XAccountAutomationBridge.X_SIGNUP_URL,
         force = true,
@@ -262,26 +368,69 @@ class AccountCreationController(
   }
 
   fun onWebViewPageFinished(url: String) {
-    if (!awaitingSignupPageLoad) return
+    if (!awaitingSignupPageLoad && !isPollingActive) return
     if (!XAccountAutomationBridge.isTrustedAccountHost(url)) {
+      cancelPolling()
       awaitingSignupPageLoad = false
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.REQUEST_FAILED,
+          otpStatusMessage = "Unexpected destination outside official X domain.",
           error = AccountCreationError.CreationFailed("Unexpected destination host."),
           isBusy = false,
+          otpSending = false,
         )
       }
       return
     }
-    awaitingSignupPageLoad = false
-    if (webViewController.isXSessionConnected()) {
-      completeAndSaveClient()
-      return
+    if (awaitingSignupPageLoad) {
+      awaitingSignupPageLoad = false
+      pollJob?.cancel()
+      if (webViewController.isXSessionConnected()) {
+        cancelPolling()
+        completeAndSaveClient()
+        return
+      }
+      pollAttemptCount = 0
+      pollJob =
+        scope.launch {
+          delay(500L)
+          if (isPollingActive) runAutofillPollStep()
+        }
     }
-    scope.launch {
-      delay(450L)
-      runAutofillOnCurrentPage()
+  }
+
+  fun onWebViewUrlVisited(url: String) {
+    if (!isPollingActive) return
+    if (url.contains("/home", ignoreCase = true) && webViewController.isXSessionConnected()) {
+      cancelPolling()
+      completeAndSaveClient()
+    } else if (url.contains("/i/flow/signup", ignoreCase = true) && awaitingSignupPageLoad) {
+      awaitingSignupPageLoad = false
+      pollJob?.cancel()
+      pollAttemptCount = 0
+      pollJob =
+        scope.launch {
+          delay(500L)
+          if (isPollingActive) runAutofillPollStep()
+        }
+    }
+  }
+
+  fun onWebViewLoadError(description: String) {
+    if (!awaitingSignupPageLoad && !isPollingActive) return
+    awaitingSignupPageLoad = false
+    cancelPolling()
+    _state.update {
+      it.copy(
+        stage = AccountCreationStage.ERROR,
+        otpStatus = BulkOtpStatus.REQUEST_FAILED,
+        otpStatusMessage = "Could not load X signup page (${description.ifBlank { "network error" }}). Tap Retry OTP.",
+        error = AccountCreationError.NetworkError,
+        isBusy = false,
+        otpSending = false,
+      )
     }
   }
 
@@ -302,7 +451,9 @@ class AccountCreationController(
       _state.update {
         it.copy(
           otpError = true,
+          otpStatus = BulkOtpStatus.FAILED,
           error = AccountCreationError.OtpInvalid,
+          otpStatusMessage = "Enter a valid verification code (digits/letters) and retry.",
           isBusy = false,
         )
       }
@@ -312,6 +463,8 @@ class AccountCreationController(
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.FAILED,
+          otpStatusMessage = "No internet connection. Unable to verify OTP.",
           error = AccountCreationError.NetworkError,
           isBusy = false,
         )
@@ -323,14 +476,16 @@ class AccountCreationController(
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
         it.copy(
+          otpStatus = BulkOtpStatus.FAILED,
           error = AccountCreationError.FormElementNotFound,
-          otpStatusMessage = "Open Live Verification on X first so OTP can be submitted safely.",
+          otpStatusMessage = "Open Live View on X first so OTP can be submitted safely.",
           isBusy = false,
         )
       }
       return
     }
 
+    cancelPolling()
     _state.update {
       it.copy(
         stage = AccountCreationStage.VERIFYING_OTP,
@@ -348,35 +503,16 @@ class AccountCreationController(
   }
 
   fun resendOtp(context: Context) {
-    if (!networkChecker(context)) {
+    val current = _state.value
+    if (current.otpResendCooldownSeconds > 0 && current.otpStatus != BulkOtpStatus.REQUEST_FAILED) {
       _state.update {
         it.copy(
-          error = AccountCreationError.OtpSendFailed,
-          otpStatusMessage = "No internet connection. Unable to resend OTP.",
+          otpStatusMessage = "Please wait ${current.otpResendCooldownSeconds}s before resending OTP.",
         )
       }
       return
     }
-    val webView = webViewController.webView
-    if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
-      _state.update {
-        it.copy(
-          otpStatusMessage = "Open Live Verification on X to resend the verification code.",
-        )
-      }
-      return
-    }
-    XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
-      _state.update {
-        it.copy(
-          otpStatus = if (clicked) BulkOtpStatus.OTP_SENT else it.otpStatus,
-          otpStatusMessage =
-            if (clicked) "OTP resend requested. Check the client email inbox."
-            else "Resend button not visible right now. Open Live Verification on X.",
-          error = if (clicked) null else AccountCreationError.OtpSendFailed,
-        )
-      }
-    }
+    sendOtpRequest(context = context, forceResend = true)
   }
 
   fun applyDefaultPasswordAndContinue(context: Context) {
@@ -457,12 +593,13 @@ class AccountCreationController(
             )
           }
         }
-        result.hasOtpField -> {
+        result.hasOtpField || result.otpConfirmationDetected -> {
           _state.update {
             it.copy(
               stage = AccountCreationStage.AWAITING_EMAIL_OTP,
               otpStatus = BulkOtpStatus.PENDING,
-              otpStatusMessage = "Waiting for OTP input for ${it.email.trim()}.",
+              otpSentForEmail = it.email.trim(),
+              otpStatusMessage = "Waiting for 6-digit OTP input for ${it.email.trim()}.",
               isVerificationChallengeActive = false,
               error = null,
               isBusy = false,
@@ -483,57 +620,110 @@ class AccountCreationController(
           _state.update {
             it.copy(
               stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = result.pageErrorText,
               error = AccountCreationError.CreationFailed(result.pageErrorText),
               isBusy = false,
             )
           }
         }
         else -> {
-          runAutofillOnCurrentPage()
+          isPollingActive = true
+          pollAttemptCount = 0
+          runAutofillPollStep()
         }
       }
     }
   }
 
-  private fun runAutofillOnCurrentPage() {
+  private fun scheduleLoadTimeout() {
+    pollJob?.cancel()
+    pollJob =
+      scope.launch {
+        delay(LOAD_TIMEOUT_MS)
+        if (awaitingSignupPageLoad && isPollingActive) {
+          awaitingSignupPageLoad = false
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "X signup page timed out while loading. Check connection and tap Retry OTP.",
+              error = AccountCreationError.NetworkError,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        }
+      }
+  }
+
+  private fun runAutofillPollStep() {
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
+      cancelPolling()
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.REQUEST_FAILED,
+          otpStatusMessage = "X signup page is unavailable. Open Live View and tap Retry OTP.",
           error = AccountCreationError.FormElementNotFound,
           isBusy = false,
+          otpSending = false,
         )
       }
       return
     }
 
+    pollAttemptCount += 1
     _state.update {
-      it.copy(stage = AccountCreationStage.AUTOFILLING_DETAILS, isBusy = true, error = null)
+      it.copy(
+        stage = AccountCreationStage.AUTOFILLING_DETAILS,
+        otpStatus = BulkOtpStatus.SENDING_OTP,
+        otpSending = true,
+        isBusy = true,
+        error = null,
+        statusMessage = "Detecting X signup form & preparing OTP request…",
+      )
     }
 
     scope.launch {
       val snapshot = _state.value
       val passwordToFill =
         snapshot.generatedPassword.ifBlank { passwordStore?.loadPassword().orEmpty() }
-      XAccountAutomationBridge.runDetailsAutofill(
+      XAccountAutomationBridge.runOtpSendRequest(
         webView = webView,
         profile = snapshot.profileDraft,
         email = snapshot.email,
         defaultPassword = passwordToFill.ifBlank { null },
+        clickPrimaryWhenReady = true,
       ) { result ->
         handleAutofillResult(result)
       }
     }
   }
 
+  private fun scheduleNextPoll(delayMs: Long = POLL_INTERVAL_MS) {
+    pollJob?.cancel()
+    pollJob =
+      scope.launch {
+        delay(delayMs)
+        if (isPollingActive) {
+          runAutofillPollStep()
+        }
+      }
+  }
+
   private fun handleAutofillResult(result: AutomationInspectionResult) {
     if (!result.isAllowedHost) {
+      cancelPolling()
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
+          otpStatus = BulkOtpStatus.REQUEST_FAILED,
           error = AccountCreationError.CreationFailed("Blocked automation outside official X domain."),
           isBusy = false,
+          otpSending = false,
         )
       }
       return
@@ -548,81 +738,150 @@ class AccountCreationController(
     }
 
     when {
-      result.looksCompleted || webViewController.isXSessionConnected() -> completeAndSaveClient()
+      result.looksCompleted || webViewController.isXSessionConnected() -> {
+        cancelPolling()
+        completeAndSaveClient()
+      }
       result.hasCaptchaChallenge -> {
+        cancelPolling()
         _state.update {
           it.copy(
             stage = AccountCreationStage.VERIFICATION_REQUIRED,
+            otpStatus = BulkOtpStatus.REQUEST_FAILED,
+            otpStatusMessage = "X requires human verification (CAPTCHA) before sending OTP. Complete it in Live View, then tap Retry OTP.",
             isVerificationChallengeActive = true,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = AccountCreationError.VerificationPending,
             isBusy = false,
+            otpSending = false,
           )
         }
       }
       result.pageErrorText.isNotBlank() -> {
+        cancelPolling()
         _state.update {
           it.copy(
             stage = AccountCreationStage.ERROR,
-            otpStatus = BulkOtpStatus.FAILED,
+            otpStatus = BulkOtpStatus.REQUEST_FAILED,
+            otpStatusMessage = result.pageErrorText,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = AccountCreationError.CreationFailed(result.pageErrorText),
             isBusy = false,
+            otpSending = false,
           )
         }
       }
-      result.hasOtpField -> {
+      // ONLY report OTP Sent when X actually shows the OTP field or confirmation banner!
+      result.hasOtpField || result.otpConfirmationDetected -> {
+        cancelPolling()
+        startResendCooldown()
+        val targetEmail = _state.value.email.trim()
         _state.update {
           it.copy(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-            otpStatus = BulkOtpStatus.PENDING,
-            otpStatusMessage = "OTP sent! Check ${it.email.trim()} and enter the code below.",
+            otpStatus = BulkOtpStatus.OTP_SENT,
+            otpSentForEmail = targetEmail,
+            otpStatusMessage = "OTP Sent to $targetEmail. Enter the 6-digit code below and tap Verify & Continue.",
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = null,
             isBusy = false,
+            otpSending = false,
           )
         }
       }
       result.hasPasswordField -> {
+        cancelPolling()
         _state.update {
           it.copy(
             stage = AccountCreationStage.COMPLETING_ACCOUNT,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = null,
             isBusy = false,
+            otpSending = false,
           )
         }
       }
-      result.foundAnyField -> {
+      result.clickedCreateAccount || result.clickedUseEmail || result.clickedPrimaryAction -> {
+        // SPA is transitioning to the next signup step; poll until OTP confirmation appears
         _state.update {
           it.copy(
-            stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-            otpStatus = if (result.clickedPrimaryAction) BulkOtpStatus.OTP_SENT else BulkOtpStatus.PENDING,
-            otpStatusMessage =
-              if (result.clickedPrimaryAction) {
-                "OTP send requested. Enter the verification code sent to ${it.email.trim()}."
-              } else {
-                "Form details filled. Complete any prompt on X or enter the OTP when received."
-              },
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
-            error = null,
-            isBusy = false,
+            otpStatusMessage = "Submitting signup step to X to request OTP…",
           )
         }
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(delayMs = STEP_TRANSITION_DELAY_MS)
+        } else {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "X did not confirm the OTP screen yet. Open Live View to finish or tap Retry OTP.",
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        }
       }
-      result.clickedPrimaryAction -> {
-        scope.launch {
-          delay(550L)
-          runAutofillOnCurrentPage()
+      result.pageStage == "LOADING" || !result.foundAnyField -> {
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(delayMs = POLL_INTERVAL_MS)
+        } else {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Signup form did not finish loading in time. Check X in Live View or tap Retry OTP.",
+              error = AccountCreationError.FormElementNotFound,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        }
+      }
+      result.filledEmail && !result.hasContinueButton -> {
+        // Form fields filled, waiting for X to enable Next/Continue button (e.g. validation or DOB)
+        _state.update {
+          it.copy(
+            filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
+            otpStatusMessage = "Waiting for X to enable the Continue/Next button…",
+          )
+        }
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(delayMs = POLL_INTERVAL_MS)
+        } else {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Email was filled, but X kept Continue disabled. Review fields in Live View and tap Retry OTP.",
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
         }
       }
       else -> {
-        _state.update {
-          it.copy(
-            stage = AccountCreationStage.ERROR,
-            error = AccountCreationError.FormElementNotFound,
-            isBusy = false,
-          )
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(delayMs = POLL_INTERVAL_MS)
+        } else {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Could not complete OTP request automatically. Open Live View on X or tap Retry OTP.",
+              filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
         }
       }
     }
@@ -647,6 +906,7 @@ class AccountCreationController(
             otpStatus = BulkOtpStatus.PENDING,
             isVerificationChallengeActive = true,
             error = AccountCreationError.VerificationPending,
+            otpStatusMessage = "Complete the verification challenge in Live View, then continue.",
             isBusy = false,
           )
         }
@@ -655,9 +915,9 @@ class AccountCreationController(
         _state.update {
           it.copy(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
-            otpStatus = BulkOtpStatus.PENDING,
+            otpStatus = BulkOtpStatus.FAILED,
             error = AccountCreationError.FormElementNotFound,
-            otpStatusMessage = "OTP field not visible yet. Check Live Verification.",
+            otpStatusMessage = "OTP input field not visible on X yet. Open Live View or tap Retry OTP.",
             isBusy = false,
           )
         }
@@ -668,7 +928,7 @@ class AccountCreationController(
             stage = AccountCreationStage.AWAITING_EMAIL_OTP,
             otpStatus = BulkOtpStatus.FAILED,
             otpError = true,
-            otpStatusMessage = "OTP rejected or expired. Re-enter the latest code.",
+            otpStatusMessage = "Verification failed: ${result.pageErrorText}",
             error = AccountCreationError.OtpInvalid,
             isBusy = false,
           )
@@ -680,11 +940,22 @@ class AccountCreationController(
           it.copy(
             stage = AccountCreationStage.COMPLETING_ACCOUNT,
             otpStatus = BulkOtpStatus.VERIFIED,
-            otpStatusMessage = "OTP verified! Finishing remaining signup steps…",
+            otpStatusMessage = "OTP Verified! Continuing signup steps automatically…",
             error = null,
             otpError = false,
             isBusy = false,
           )
+        }
+        // Automatically advance to the password/next step after verification succeeds
+        scope.launch {
+          delay(650L)
+          val wv = webViewController.webView ?: return@launch
+          val pw = _state.value.generatedPassword.ifBlank { passwordStore?.loadPassword().orEmpty() }
+          if (pw.isNotBlank() && XAccountAutomationBridge.isTrustedAccountHost(wv.url)) {
+            XAccountAutomationBridge.runPasswordAndContinueStep(wv, pw) { stepResult ->
+              handlePasswordStepResult(stepResult)
+            }
+          }
         }
       }
     }
@@ -736,6 +1007,7 @@ class AccountCreationController(
 
   private fun completeAndSaveClient() {
     awaitingSignupPageLoad = false
+    cancelPolling()
     val snapshot = _state.value
     val email = snapshot.email.trim()
     val password = snapshot.generatedPassword
@@ -796,10 +1068,11 @@ class AccountCreationController(
         it.copy(
           stage = AccountCreationStage.COMPLETED,
           otpStatus = BulkOtpStatus.VERIFIED,
-          otpStatusMessage = "Verification complete!",
+          otpStatusMessage = "OTP Verified & Account Created!",
           createdClientId = savedClient?.id,
           createdClientName = savedClient?.clientName ?: finalName,
           isBusy = false,
+          otpSending = false,
           isVerificationChallengeActive = false,
           hasCompletedOnce = true,
           error = null,
@@ -814,5 +1087,36 @@ class AccountCreationController(
         )
       }
     }
+  }
+
+  private fun cancelPolling() {
+    isPollingActive = false
+    pollJob?.cancel()
+    pollJob = null
+  }
+
+  private fun startResendCooldown() {
+    cooldownJob?.cancel()
+    _state.update { it.copy(otpResendCooldownSeconds = RESEND_COOLDOWN_SECONDS) }
+    cooldownJob =
+      scope.launch {
+        for (sec in (RESEND_COOLDOWN_SECONDS - 1) downTo 0) {
+          delay(1_000L)
+          _state.update { it.copy(otpResendCooldownSeconds = sec) }
+        }
+      }
+  }
+
+  private fun cancelCooldownTimer() {
+    cooldownJob?.cancel()
+    cooldownJob = null
+  }
+
+  companion object {
+    private const val MAX_POLL_ATTEMPTS = 18
+    private const val POLL_INTERVAL_MS = 650L
+    private const val STEP_TRANSITION_DELAY_MS = 900L
+    private const val LOAD_TIMEOUT_MS = 18_000L
+    private const val RESEND_COOLDOWN_SECONDS = 30
   }
 }

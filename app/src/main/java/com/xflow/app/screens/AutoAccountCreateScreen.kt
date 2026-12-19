@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -79,6 +80,8 @@ import com.xflow.app.R
 import com.xflow.app.data.AccountCreationError
 import com.xflow.app.data.AccountCreationStage
 import com.xflow.app.data.AccountCreationUiState
+import com.xflow.app.data.AutomationInputValidator
+import com.xflow.app.data.BulkOtpStatus
 import com.xflow.app.data.DefaultPasswordStatus
 import com.xflow.app.ui.theme.AccentBlue
 import com.xflow.app.ui.theme.AmoledBlack
@@ -104,6 +107,7 @@ fun AutoAccountCreateScreen(
   onUsernameChange: (String) -> Unit,
   onRegenerateProfile: () -> Unit,
   onStartCreation: () -> Unit,
+  onSendOtp: () -> Unit = onStartCreation,
   onVerifyOtp: () -> Unit,
   onResendOtp: () -> Unit = {},
   onApplyPasswordAndContinue: () -> Unit,
@@ -263,7 +267,12 @@ fun AutoAccountCreateScreen(
               placeholder = { Text(stringResource(R.string.auto_create_email_placeholder)) },
               supportingText = {
                 Text(
-                  text = stringResource(R.string.auto_create_email_helper),
+                  text =
+                    if (!AutomationInputValidator.isValidEmail(state.email)) {
+                      stringResource(R.string.otp_send_helper_invalid_email)
+                    } else {
+                      stringResource(R.string.auto_create_email_helper)
+                    },
                   color = SecondaryTextGray,
                 )
               },
@@ -275,6 +284,62 @@ fun AutoAccountCreateScreen(
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.fillMaxWidth().testTag("auto_create_email_input"),
             )
+
+            val isEmailValid = AutomationInputValidator.isValidEmail(state.email)
+            val alreadySentForEmail =
+              state.otpSentForEmail.equals(state.email.trim(), ignoreCase = true) &&
+                (state.otpStatus == BulkOtpStatus.OTP_SENT ||
+                  state.otpStatus == BulkOtpStatus.PENDING ||
+                  state.otpStatus == BulkOtpStatus.VERIFYING ||
+                  state.otpStatus == BulkOtpStatus.VERIFIED)
+            val sendOtpEnabled =
+              isEmailValid && !state.isBusy && !state.otpSending && !alreadySentForEmail
+            Button(
+              onClick = onSendOtp,
+              enabled = sendOtpEnabled,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor =
+                    when {
+                      state.otpStatus == BulkOtpStatus.REQUEST_FAILED -> ErrorRed
+                      alreadySentForEmail -> SuccessGreen
+                      else -> AccentBlue
+                    },
+                  disabledContainerColor = SecondarySurfaceDark,
+                ),
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().height(48.dp).testTag("single_send_otp_button"),
+            ) {
+              if (state.otpSending) {
+                CircularProgressIndicator(
+                  color = PrimaryTextWhite,
+                  strokeWidth = 2.dp,
+                  modifier = Modifier.size(16.dp),
+                )
+              } else {
+                Icon(
+                  imageVector =
+                    if (state.otpStatus == BulkOtpStatus.REQUEST_FAILED) Icons.Outlined.Refresh
+                    else Icons.AutoMirrored.Outlined.Send,
+                  contentDescription = null,
+                  tint = if (sendOtpEnabled || alreadySentForEmail) PrimaryTextWhite else SecondaryTextGray,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+              Spacer(modifier = Modifier.size(8.dp))
+              Text(
+                text =
+                  when {
+                    state.otpSending -> stringResource(R.string.otp_sending_button)
+                    state.otpStatus == BulkOtpStatus.REQUEST_FAILED ->
+                      stringResource(R.string.otp_retry_send_button)
+                    alreadySentForEmail -> stringResource(R.string.otp_sent_button)
+                    else -> stringResource(R.string.otp_send_button)
+                  },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (sendOtpEnabled || alreadySentForEmail) PrimaryTextWhite else SecondaryTextGray,
+              )
+            }
           }
         }
 
@@ -512,6 +577,10 @@ fun AutoAccountCreateScreen(
           otpValue = state.otpCode,
           otpStatus = state.otpStatus,
           isBusy = state.isBusy,
+          isSendingOtp = state.otpSending,
+          canSendOtp = AutomationInputValidator.isValidEmail(state.email),
+          isOtpInputEnabled = state.isOtpInputActive,
+          resendCooldownSeconds = state.otpResendCooldownSeconds,
           isError = state.otpError,
           errorMessage =
             when (state.error) {
@@ -521,10 +590,12 @@ fun AutoAccountCreateScreen(
               else -> null
             },
           statusMessage = state.otpStatusMessage.ifBlank { null },
+          onSendOtpClick = onSendOtp,
           onOtpChanged = onOtpChange,
           onVerifyClick = onVerifyOtp,
           onResendClick = onResendOtp,
           onOpenLiveView = onOpenLiveWebView,
+          sendButtonTestTag = "central_otp_send_button",
           inputTestTag = "auto_create_otp_input",
           verifyButtonTestTag = "auto_create_verify_otp_button",
         )

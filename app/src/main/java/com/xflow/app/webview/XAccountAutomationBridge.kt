@@ -8,6 +8,8 @@ import org.json.JSONObject
 data class AutomationInspectionResult(
   val isAllowedHost: Boolean = false,
   val url: String = "",
+  val documentReadyState: String = "",
+  val pageStage: String = "UNKNOWN",
   val foundAnyField: Boolean = false,
   val filledName: Boolean = false,
   val filledEmail: Boolean = false,
@@ -15,10 +17,16 @@ data class AutomationInspectionResult(
   val filledBirthDate: Boolean = false,
   val filledPassword: Boolean = false,
   val filledOtp: Boolean = false,
+  val clickedCreateAccount: Boolean = false,
+  val clickedUseEmail: Boolean = false,
   val clickedPrimaryAction: Boolean = false,
+  val hasEmailField: Boolean = false,
+  val hasContinueButton: Boolean = false,
   val hasOtpField: Boolean = false,
   val hasPasswordField: Boolean = false,
+  val hasResendButton: Boolean = false,
   val hasCaptchaChallenge: Boolean = false,
+  val otpConfirmationDetected: Boolean = false,
   val pageErrorText: String = "",
   val looksCompleted: Boolean = false,
 )
@@ -27,7 +35,8 @@ data class AutomationInspectionResult(
  * Strictly domain-scoped DOM automation helper for official X account creation forms.
  * - Verifies HTTPS + x.com/twitter.com host before inspecting or filling ANY form field.
  * - Uses JSONObject.quote() for every dynamic parameter to eliminate JS string breakout/injection.
- * - Uses native input value setters + synthetic input/change events for SPA/React compatibility.
+ * - Uses native input value setters + synthetic input/change/blur events for React SPA compatibility.
+ * - Never reports OTP sent unless X actually reveals the OTP verification field or confirmation text.
  * - Never logs passwords or OTP values, and never attempts to bypass CAPTCHA/verification challenges.
  */
 object XAccountAutomationBridge {
@@ -46,11 +55,17 @@ object XAccountAutomationBridge {
       host.endsWith(".twitter.com")
   }
 
-  fun runDetailsAutofill(
+  /**
+   * Executes one step of the official X signup flow (Create account -> Use email instead ->
+   * fill Name/Email/Birth Date -> click Next/Continue/Sign up -> confirm OTP screen).
+   * Callers should poll across SPA transitions until OTP confirmation, CAPTCHA, error, or timeout.
+   */
+  fun runOtpSendRequest(
     webView: WebView,
     profile: AutomationProfileDraft,
     email: String,
     defaultPassword: String?,
+    clickPrimaryWhenReady: Boolean = true,
     onResult: (AutomationInspectionResult) -> Unit,
   ) {
     if (!isTrustedAccountHost(webView.url)) {
@@ -66,8 +81,26 @@ object XAccountAutomationBridge {
         birthMonth = profile.birthMonth,
         birthDay = profile.birthDay,
         defaultPassword = defaultPassword.orEmpty(),
+        clickPrimaryWhenReady = clickPrimaryWhenReady,
       )
     evaluateInspectionScript(webView, script, onResult)
+  }
+
+  fun runDetailsAutofill(
+    webView: WebView,
+    profile: AutomationProfileDraft,
+    email: String,
+    defaultPassword: String?,
+    onResult: (AutomationInspectionResult) -> Unit,
+  ) {
+    runOtpSendRequest(
+      webView = webView,
+      profile = profile,
+      email = email,
+      defaultPassword = defaultPassword,
+      clickPrimaryWhenReady = true,
+      onResult = onResult,
+    )
   }
 
   fun runOtpSubmission(
@@ -119,7 +152,23 @@ object XAccountAutomationBridge {
       """
       (function() {
         ${commonHelpersJs()}
-        var clicked = clickPrimaryButton(["didn't receive email", "didnt receive", "resend", "send again"]);
+        var clicked = clickPrimaryButton([
+          "didn't receive email", "didnt receive", "didn't receive",
+          "resend code", "resend email", "resend otp", "resend",
+          "send again", "send a new code", "send another code"
+        ]);
+        if (!clicked) {
+          var links = Array.prototype.slice.call(document.querySelectorAll('a, span, div[role="button"], button'));
+          for (var i = 0; i < links.length; i++) {
+            var el = links[i];
+            if (!isVisible(el)) continue;
+            var t = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+            if (t.indexOf("didn't receive") !== -1 || t.indexOf("resend") !== -1 || t.indexOf("send again") !== -1) {
+              el.click();
+              return "true";
+            }
+          }
+        }
         return clicked ? "true" : "false";
       })();
       """.trimIndent()
@@ -172,7 +221,12 @@ object XAccountAutomationBridge {
         onResult(parseInspectionResult(rawResult))
       }
     } catch (_: Exception) {
-      onResult(AutomationInspectionResult(isAllowedHost = isTrustedAccountHost(webView.url), url = webView.url.orEmpty()))
+      onResult(
+        AutomationInspectionResult(
+          isAllowedHost = isTrustedAccountHost(webView.url),
+          url = webView.url.orEmpty(),
+        ),
+      )
     }
   }
 
@@ -181,7 +235,6 @@ object XAccountAutomationBridge {
       return AutomationInspectionResult()
     }
     return try {
-      // evaluateJavascript returns a JSON-encoded string literal for string return values
       val decoded =
         if (rawResult.startsWith("\"") && rawResult.endsWith("\"")) {
           JSONObject("{\"v\":$rawResult}").getString("v")
@@ -192,6 +245,8 @@ object XAccountAutomationBridge {
       AutomationInspectionResult(
         isAllowedHost = json.optBoolean("isAllowedHost", false),
         url = json.optString("url"),
+        documentReadyState = json.optString("documentReadyState"),
+        pageStage = json.optString("pageStage", "UNKNOWN"),
         foundAnyField = json.optBoolean("foundAnyField", false),
         filledName = json.optBoolean("filledName", false),
         filledEmail = json.optBoolean("filledEmail", false),
@@ -199,10 +254,16 @@ object XAccountAutomationBridge {
         filledBirthDate = json.optBoolean("filledBirthDate", false),
         filledPassword = json.optBoolean("filledPassword", false),
         filledOtp = json.optBoolean("filledOtp", false),
+        clickedCreateAccount = json.optBoolean("clickedCreateAccount", false),
+        clickedUseEmail = json.optBoolean("clickedUseEmail", false),
         clickedPrimaryAction = json.optBoolean("clickedPrimaryAction", false),
+        hasEmailField = json.optBoolean("hasEmailField", false),
+        hasContinueButton = json.optBoolean("hasContinueButton", false),
         hasOtpField = json.optBoolean("hasOtpField", false),
         hasPasswordField = json.optBoolean("hasPasswordField", false),
+        hasResendButton = json.optBoolean("hasResendButton", false),
         hasCaptchaChallenge = json.optBoolean("hasCaptchaChallenge", false),
+        otpConfirmationDetected = json.optBoolean("otpConfirmationDetected", false),
         pageErrorText = json.optString("pageErrorText"),
         looksCompleted = json.optBoolean("looksCompleted", false),
       )
@@ -221,6 +282,8 @@ object XAccountAutomationBridge {
     var res = {
       isAllowedHost: isTrusted,
       url: String(window.location.href || ''),
+      documentReadyState: String(document.readyState || ''),
+      pageStage: 'UNKNOWN',
       foundAnyField: false,
       filledName: false,
       filledEmail: false,
@@ -228,10 +291,16 @@ object XAccountAutomationBridge {
       filledBirthDate: false,
       filledPassword: false,
       filledOtp: false,
+      clickedCreateAccount: false,
+      clickedUseEmail: false,
       clickedPrimaryAction: false,
+      hasEmailField: false,
+      hasContinueButton: false,
       hasOtpField: false,
       hasPasswordField: false,
+      hasResendButton: false,
       hasCaptchaChallenge: false,
+      otpConfirmationDetected: false,
       pageErrorText: '',
       looksCompleted: false
     };
@@ -245,8 +314,16 @@ object XAccountAutomationBridge {
       return r.width > 0 && r.height > 0;
     }
 
+    function isButtonEnabled(btn) {
+      if (!btn || !isVisible(btn)) return false;
+      if (btn.disabled) return false;
+      if (String(btn.getAttribute('aria-disabled') || '').toLowerCase() === 'true') return false;
+      return true;
+    }
+
     function setNativeValue(el, value) {
       if (!el || value === undefined || value === null) return false;
+      try { el.focus(); } catch (e) {}
       var proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
       var desc = Object.getOwnPropertyDescriptor(proto, 'value');
       if (desc && desc.set) {
@@ -256,12 +333,14 @@ object XAccountAutomationBridge {
       }
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
+      try { el.blur(); } catch (e) {}
       return true;
     }
 
     function detectCaptcha() {
       var frames = Array.prototype.slice.call(document.querySelectorAll('iframe'));
       for (var i = 0; i < frames.length; i++) {
+        if (!isVisible(frames[i])) continue;
         var src = String(frames[i].src || '').toLowerCase();
         if (src.indexOf('arkoselabs') !== -1 || src.indexOf('funcaptcha') !== -1 ||
             src.indexOf('recaptcha') !== -1 || src.indexOf('hcaptcha') !== -1 ||
@@ -279,6 +358,30 @@ object XAccountAutomationBridge {
       return false;
     }
 
+    function detectOtpConfirmation() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf('we sent you a code') !== -1 ||
+        bodyText.indexOf('enter it below to verify') !== -1 ||
+        bodyText.indexOf('verification code sent') !== -1 ||
+        bodyText.indexOf('sent a verification code') !== -1 ||
+        bodyText.indexOf('sent a code to') !== -1 ||
+        bodyText.indexOf('check your email for') !== -1 ||
+        bodyText.indexOf('enter the verification code') !== -1;
+    }
+
+    function detectResendButton() {
+      var nodes = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], a, span'));
+      for (var i = 0; i < nodes.length; i++) {
+        if (!isVisible(nodes[i])) continue;
+        var t = String(nodes[i].innerText || nodes[i].getAttribute('aria-label') || '').trim().toLowerCase();
+        if (t.indexOf("didn't receive") !== -1 || t.indexOf("didnt receive") !== -1 ||
+            t.indexOf('resend') !== -1 || t.indexOf('send again') !== -1) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function detectErrorText() {
       var alerts = Array.prototype.slice.call(document.querySelectorAll('[role="alert"], [data-testid="toast"]'));
       for (var i = 0; i < alerts.length; i++) {
@@ -290,13 +393,48 @@ object XAccountAutomationBridge {
       return '';
     }
 
+    function findPrimaryButton(keywords) {
+      var testIds = ['ocfSignupNextLink', 'ocfSignupReviewNextLink', 'ocfEnterEmailVerifyNextLink'];
+      for (var tid = 0; tid < testIds.length; tid++) {
+        var el = document.querySelector('[data-testid="' + testIds[tid] + '"]');
+        if (isButtonEnabled(el)) return el;
+      }
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"], a[role="button"]'));
+      for (var k = 0; k < keywords.length; k++) {
+        for (var i = 0; i < buttons.length; i++) {
+          var btn = buttons[i];
+          if (!isButtonEnabled(btn)) continue;
+          var label = String(btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim().toLowerCase();
+          if (label === keywords[k] || label.indexOf(keywords[k]) === 0) {
+            return btn;
+          }
+        }
+      }
+      return null;
+    }
+
+    function clickPrimaryButton(keywords) {
+      var btn = findPrimaryButton(keywords);
+      if (btn) {
+        btn.click();
+        return true;
+      }
+      return false;
+    }
+
     function clickCreateIfNeeded() {
+      var byTestId = document.querySelector('[data-testid="signupButton"]');
+      if (isButtonEnabled(byTestId)) {
+        byTestId.click();
+        return true;
+      }
       var candidates = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"]'));
       for (var i = 0; i < candidates.length; i++) {
         var btn = candidates[i];
-        if (!isVisible(btn) || btn.disabled) continue;
+        if (!isButtonEnabled(btn)) continue;
         var label = String(btn.innerText || btn.getAttribute('aria-label') || '').trim().toLowerCase();
-        if (label === 'create account') {
+        var href = String(btn.getAttribute('href') || '').toLowerCase();
+        if (label === 'create account' || label === 'sign up' || href.indexOf('/i/flow/signup') !== -1) {
           btn.click();
           return true;
         }
@@ -304,20 +442,36 @@ object XAccountAutomationBridge {
       return false;
     }
 
-    function clickPrimaryButton(keywords) {
-      var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"]'));
-      for (var i = 0; i < buttons.length; i++) {
-        var btn = buttons[i];
-        if (!isVisible(btn) || btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
-        var label = String(btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim().toLowerCase();
-        for (var k = 0; k < keywords.length; k++) {
-          if (label === keywords[k] || label.indexOf(keywords[k]) === 0) {
-            btn.click();
-            return true;
-          }
+    function clickUseEmailToggle() {
+      var nodes = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], span, div[role="button"]'));
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!isVisible(el)) continue;
+        var txt = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+        if (txt === 'use email instead' || txt === 'use email' || txt.indexOf('use email instead') !== -1) {
+          el.click();
+          return true;
         }
       }
       return false;
+    }
+
+    function findEmailInput() {
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        var el = inputs[i];
+        if (!isVisible(el)) continue;
+        var nm = String(el.name || '').toLowerCase();
+        var tp = String(el.type || '').toLowerCase();
+        var ac = String(el.autocomplete || '').toLowerCase();
+        var al = String(el.getAttribute('aria-label') || '').toLowerCase();
+        var ph = String(el.placeholder || '').toLowerCase();
+        if (tp === 'email' || nm === 'email' || ac === 'email' ||
+            al.indexOf('email') !== -1 || ph.indexOf('email') !== -1) {
+          return el;
+        }
+      }
+      return null;
     }
 
     function hasOtpInput() {
@@ -329,9 +483,11 @@ object XAccountAutomationBridge {
         var ac = String(el.autocomplete || '').toLowerCase();
         var testId = String(el.getAttribute('data-testid') || '').toLowerCase();
         var label = String(el.getAttribute('aria-label') || '').toLowerCase();
+        var placeholder = String(el.placeholder || '').toLowerCase();
         if (ac === 'one-time-code' || name.indexOf('verif') !== -1 || name.indexOf('otp') !== -1 ||
             name.indexOf('code') !== -1 || testId.indexOf('ocfentertexttextinput') !== -1 ||
-            label.indexOf('verification code') !== -1 || label.indexOf('confirmation code') !== -1) {
+            label.indexOf('verification code') !== -1 || label.indexOf('confirmation code') !== -1 ||
+            placeholder.indexOf('verification code') !== -1 || placeholder.indexOf('code') !== -1) {
           return el;
         }
       }
@@ -341,6 +497,15 @@ object XAccountAutomationBridge {
     function hasPasswordInput() {
       var el = document.querySelector('input[type="password"]');
       return (el && isVisible(el)) ? el : null;
+    }
+
+    function detectReviewScreen() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      if (bodyText.indexOf('create your account') !== -1 &&
+          (bodyText.indexOf('by signing up') !== -1 || findPrimaryButton(['sign up']) !== null)) {
+        return true;
+      }
+      return document.querySelector('[data-testid="ocfSignupReviewNextLink"]') !== null;
     }
     """.trimIndent()
 
@@ -352,6 +517,7 @@ object XAccountAutomationBridge {
     birthMonth: Int,
     birthDay: Int,
     defaultPassword: String,
+    clickPrimaryWhenReady: Boolean,
   ): String {
     val qName = JSONObject.quote(displayName)
     val qEmail = JSONObject.quote(email)
@@ -367,49 +533,94 @@ object XAccountAutomationBridge {
     return """
       (function() {
         ${commonHelpersJs()}
+
+        var path = String(window.location.pathname || '').toLowerCase();
+        if (path === '/home' || path === '/home/') {
+          res.looksCompleted = true;
+          res.pageStage = 'COMPLETED';
+          return JSON.stringify(res);
+        }
+
         res.hasCaptchaChallenge = detectCaptcha();
-        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+        if (res.hasCaptchaChallenge) {
+          res.pageStage = 'CAPTCHA';
+          return JSON.stringify(res);
+        }
+
+        res.otpConfirmationDetected = detectOtpConfirmation();
+        res.hasResendButton = detectResendButton();
+        var otpEl = hasOtpInput();
+        if (otpEl || res.otpConfirmationDetected) {
+          res.hasOtpField = otpEl !== null;
+          res.foundAnyField = otpEl !== null || res.otpConfirmationDetected;
+          res.pageStage = 'OTP_STEP';
+          res.pageErrorText = detectErrorText();
+          return JSON.stringify(res);
+        }
+
+        var pwInput = hasPasswordInput();
+        if (pwInput) {
+          res.hasPasswordField = true;
+          res.foundAnyField = true;
+          res.pageStage = 'PASSWORD_STEP';
+          if ($qPass.length > 0) {
+            res.filledPassword = setNativeValue(pwInput, $qPass);
+          }
+          res.pageErrorText = detectErrorText();
+          return JSON.stringify(res);
+        }
+
+        if (detectReviewScreen()) {
+          res.hasContinueButton = true;
+          res.pageStage = 'REVIEW_STEP';
+          if ($clickPrimaryWhenReady) {
+            res.clickedPrimaryAction = clickPrimaryButton(['sign up', 'send code', 'continue', 'next']);
+          }
+          res.pageErrorText = detectErrorText();
+          return JSON.stringify(res);
+        }
 
         var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-        var visibleName = null, visibleEmail = null, visibleUsername = null;
+        var visibleName = null, visibleUsername = null;
+        var visibleEmail = findEmailInput();
         for (var i = 0; i < inputs.length; i++) {
           var inp = inputs[i];
           if (!isVisible(inp)) continue;
           var nm = String(inp.name || '').toLowerCase();
-          var tp = String(inp.type || '').toLowerCase();
           var ac = String(inp.autocomplete || '').toLowerCase();
           var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
           if (nm === 'name' || ac === 'name' || al === 'name') {
             visibleName = inp;
-          } else if (tp === 'email' || nm === 'email' || ac === 'email' || al.indexOf('email') !== -1) {
-            visibleEmail = inp;
           } else if (nm === 'username' || ac === 'username' || al.indexOf('username') !== -1) {
             visibleUsername = inp;
           }
         }
 
-        // If landing screen shows "Use email instead", click it to reveal email field
+        res.hasEmailField = visibleEmail !== null;
+
+        // If Name field is shown without Email field, switch from Phone to Email first
         if (!visibleEmail && visibleName) {
-          var emailToggle = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], span'));
-          for (var t = 0; t < emailToggle.length; t++) {
-            var txt = String(emailToggle[t].innerText || '').trim().toLowerCase();
-            if (txt === 'use email instead' && isVisible(emailToggle[t])) {
-              emailToggle[t].click();
-              break;
-            }
+          if (clickUseEmailToggle()) {
+            res.clickedUseEmail = true;
+            res.foundAnyField = true;
+            res.pageStage = 'PHONE_MODE';
+            return JSON.stringify(res);
           }
         }
 
         if (visibleName && $qName.length > 0) {
-          res.filledName = setNativeValue(visibleName, $qName);
+          var curName = String(visibleName.value || '').trim();
+          res.filledName = curName === $qName ? true : setNativeValue(visibleName, $qName);
           res.foundAnyField = true;
         }
         if (visibleEmail && $qEmail.length > 0) {
-          res.filledEmail = setNativeValue(visibleEmail, $qEmail);
+          var curEmail = String(visibleEmail.value || '').trim().toLowerCase();
+          res.filledEmail = curEmail === $qEmail.toLowerCase() ? true : setNativeValue(visibleEmail, $qEmail);
           res.foundAnyField = true;
         }
         if (visibleUsername && $qUser.length > 0) {
-          res.filledUsername = setNativeValue(visibleUsername, $qUser);
+          var curUser = String(visibleUsername.value || '').trim();
+          res.filledUsername = curUser === $qUser ? true : setNativeValue(visibleUsername, $qUser);
           res.foundAnyField = true;
         }
 
@@ -452,32 +663,36 @@ object XAccountAutomationBridge {
           res.foundAnyField = true;
         }
 
-        var pwInput = hasPasswordInput();
-        if (pwInput) {
-          res.hasPasswordField = true;
-          res.foundAnyField = true;
-          if ($qPass.length > 0) {
-            res.filledPassword = setNativeValue(pwInput, $qPass);
-          }
-        }
-
-        var otpEl = hasOtpInput();
-        if (otpEl) {
-          res.hasOtpField = true;
-          res.foundAnyField = true;
-        }
-
-        if (!res.foundAnyField) {
-          if (clickCreateIfNeeded()) {
-            res.clickedPrimaryAction = true;
-          }
-        }
-
-        var path = String(window.location.pathname || '').toLowerCase();
-        if (path === '/home' || path === '/home/') {
-          res.looksCompleted = true;
-        }
         res.pageErrorText = detectErrorText();
+        var nextBtn = findPrimaryButton(['next', 'continue', 'send code', 'send otp', 'sign up']);
+        res.hasContinueButton = nextBtn !== null;
+
+        if (res.foundAnyField) {
+          res.pageStage = 'DETAILS_FORM';
+          if ($clickPrimaryWhenReady && visibleEmail !== null && res.filledEmail && !res.pageErrorText) {
+            if (nextBtn) {
+              nextBtn.click();
+              res.clickedPrimaryAction = true;
+            }
+          }
+          return JSON.stringify(res);
+        }
+
+        // No inputs visible yet — check if page is still booting or on X landing gate
+        if (document.readyState !== 'complete') {
+          res.pageStage = 'LOADING';
+          return JSON.stringify(res);
+        }
+
+        if (clickCreateIfNeeded()) {
+          res.clickedCreateAccount = true;
+          res.clickedPrimaryAction = true;
+          res.pageStage = 'LANDING';
+          return JSON.stringify(res);
+        }
+
+        var bodyLen = String((document.body && document.body.innerText) || '').trim().length;
+        res.pageStage = bodyLen < 40 ? 'LOADING' : 'UNSUPPORTED';
         return JSON.stringify(res);
       })();
     """.trimIndent()
@@ -489,14 +704,20 @@ object XAccountAutomationBridge {
       (function() {
         ${commonHelpersJs()}
         res.hasCaptchaChallenge = detectCaptcha();
-        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+        if (res.hasCaptchaChallenge) {
+          res.pageStage = 'CAPTCHA';
+          return JSON.stringify(res);
+        }
 
+        res.otpConfirmationDetected = detectOtpConfirmation();
+        res.hasResendButton = detectResendButton();
         var otpEl = hasOtpInput();
         if (otpEl) {
           res.hasOtpField = true;
           res.foundAnyField = true;
+          res.pageStage = 'OTP_STEP';
           res.filledOtp = setNativeValue(otpEl, $qOtp);
-          res.clickedPrimaryAction = clickPrimaryButton(['next', 'verify', 'continue', 'submit']);
+          res.clickedPrimaryAction = clickPrimaryButton(['next', 'verify', 'continue', 'submit', 'confirm']);
         }
         res.pageErrorText = detectErrorText();
         return JSON.stringify(res);
@@ -510,22 +731,27 @@ object XAccountAutomationBridge {
       (function() {
         ${commonHelpersJs()}
         res.hasCaptchaChallenge = detectCaptcha();
-        if (res.hasCaptchaChallenge) { return JSON.stringify(res); }
+        if (res.hasCaptchaChallenge) {
+          res.pageStage = 'CAPTCHA';
+          return JSON.stringify(res);
+        }
 
         var pwInput = hasPasswordInput();
         if (pwInput) {
           res.hasPasswordField = true;
           res.foundAnyField = true;
+          res.pageStage = 'PASSWORD_STEP';
           if ($qPass.length > 0) {
             res.filledPassword = setNativeValue(pwInput, $qPass);
             res.clickedPrimaryAction = clickPrimaryButton(['next', 'sign up', 'continue', 'done']);
           }
         } else {
-          res.clickedPrimaryAction = clickPrimaryButton(['next', 'continue', 'skip for now']);
+          res.clickedPrimaryAction = clickPrimaryButton(['next', 'continue', 'skip for now', 'sign up']);
         }
         var path = String(window.location.pathname || '').toLowerCase();
         if (path === '/home' || path === '/home/') {
           res.looksCompleted = true;
+          res.pageStage = 'COMPLETED';
         }
         res.pageErrorText = detectErrorText();
         return JSON.stringify(res);
@@ -538,12 +764,31 @@ object XAccountAutomationBridge {
       (function() {
         ${commonHelpersJs()}
         res.hasCaptchaChallenge = detectCaptcha();
+        res.otpConfirmationDetected = detectOtpConfirmation();
+        res.hasResendButton = detectResendButton();
+        res.hasEmailField = findEmailInput() !== null;
         res.hasOtpField = hasOtpInput() !== null;
         res.hasPasswordField = hasPasswordInput() !== null;
-        res.foundAnyField = res.hasOtpField || res.hasPasswordField || document.querySelectorAll('input').length > 0;
+        res.hasContinueButton = findPrimaryButton(['next', 'continue', 'sign up', 'send code', 'verify']) !== null;
+        res.foundAnyField = res.hasOtpField || res.hasPasswordField || res.hasEmailField || document.querySelectorAll('input').length > 0;
         var path = String(window.location.pathname || '').toLowerCase();
         if (path === '/home' || path === '/home/') {
           res.looksCompleted = true;
+          res.pageStage = 'COMPLETED';
+        } else if (res.hasCaptchaChallenge) {
+          res.pageStage = 'CAPTCHA';
+        } else if (res.hasOtpField || res.otpConfirmationDetected) {
+          res.pageStage = 'OTP_STEP';
+        } else if (res.hasPasswordField) {
+          res.pageStage = 'PASSWORD_STEP';
+        } else if (detectReviewScreen()) {
+          res.pageStage = 'REVIEW_STEP';
+        } else if (res.foundAnyField) {
+          res.pageStage = 'DETAILS_FORM';
+        } else if (document.readyState !== 'complete') {
+          res.pageStage = 'LOADING';
+        } else {
+          res.pageStage = 'UNSUPPORTED';
         }
         res.pageErrorText = detectErrorText();
         return JSON.stringify(res);

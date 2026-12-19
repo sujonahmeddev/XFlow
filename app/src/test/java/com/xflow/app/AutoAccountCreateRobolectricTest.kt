@@ -3,6 +3,8 @@ package com.xflow.app
 import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.xflow.app.data.AccountCreationError
 import com.xflow.app.data.AccountCreationStage
 import com.xflow.app.data.AutomationInputValidator
+import com.xflow.app.data.BulkOtpStatus
 import com.xflow.app.data.ClientAccountRepository
 import com.xflow.app.data.DefaultPasswordStore
 import com.xflow.app.data.EncryptedPayload
@@ -159,6 +162,27 @@ class AutoAccountCreateRobolectricTest {
     assertFalse(AutomationInputValidator.isValidOtp(""))
     assertFalse(AutomationInputValidator.isValidOtp("12"))
     assertFalse(AutomationInputValidator.isValidOtp("abc-!@#"))
+
+    // Verify all 8 exact OTP lifecycle status labels
+    assertEquals("Not Started", BulkOtpStatus.NOT_STARTED.label)
+    assertEquals("Sending OTP...", BulkOtpStatus.SENDING_OTP.label)
+    assertEquals("OTP Sent", BulkOtpStatus.OTP_SENT.label)
+    assertEquals("Waiting for OTP", BulkOtpStatus.PENDING.label)
+    assertEquals("Verifying OTP...", BulkOtpStatus.VERIFYING.label)
+    assertEquals("OTP Verified", BulkOtpStatus.VERIFIED.label)
+    assertEquals("Request Failed", BulkOtpStatus.REQUEST_FAILED.label)
+    assertEquals("Verification Failed", BulkOtpStatus.FAILED.label)
+
+    // Verify bridge parses extended SPA & OTP confirmation metadata safely
+    val raw =
+      "\"{\\\"isAllowedHost\\\":true,\\\"pageStage\\\":\\\"OTP_STEP\\\",\\\"otpConfirmationDetected\\\":true,\\\"hasOtpField\\\":true,\\\"hasResendButton\\\":true,\\\"documentReadyState\\\":\\\"complete\\\"}\""
+    val parsed = XAccountAutomationBridge.parseInspectionResult(raw)
+    assertTrue(parsed.isAllowedHost)
+    assertEquals("OTP_STEP", parsed.pageStage)
+    assertTrue(parsed.otpConfirmationDetected)
+    assertTrue(parsed.hasOtpField)
+    assertTrue(parsed.hasResendButton)
+    assertEquals("complete", parsed.documentReadyState)
   }
 
   @Test
@@ -277,6 +301,12 @@ class AutoAccountCreateRobolectricTest {
       assertTrue(regeneratedPw.endsWith("-$daySuffix"))
       assertTrue(regeneratedPw != initialPw)
 
+      // Send OTP button must be visible and disabled while email is empty
+      composeTestRule.onNodeWithTag("single_send_otp_button").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+      // Verify & Continue must stay disabled while OTP input is empty
+      composeTestRule.onNodeWithTag("auto_create_verify_otp_button").performScrollTo().assertIsNotEnabled()
+      composeTestRule.onNodeWithTag("auto_create_otp_input").performScrollTo().assertIsNotEnabled()
+
       // 1. Start with empty email -> EmailEmpty error
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
@@ -286,8 +316,9 @@ class AutoAccountCreateRobolectricTest {
       )
       composeTestRule.onNodeWithTag("auto_create_error_banner").performScrollTo().assertIsDisplayed()
 
-      // 2. Start with invalid email -> EmailInvalid error
+      // 2. Start with invalid email -> Send OTP stays disabled & EmailInvalid error
       composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextInput("bad-email")
+      composeTestRule.onNodeWithTag("single_send_otp_button").performScrollTo().assertIsNotEnabled()
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       assertEquals(
@@ -295,8 +326,9 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 3. Start with duplicate email already in Client Account Manager -> DuplicateEmail error
+      // 3. Valid email enables Send OTP; duplicate email already in Client Account Manager -> DuplicateEmail error
       composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextReplacement("taken@example.com")
+      composeTestRule.onNodeWithTag("single_send_otp_button").performScrollTo().assertIsEnabled()
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       assertEquals(
@@ -304,24 +336,22 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 4. Submit empty OTP -> OtpEmpty error
-      composeTestRule.onNodeWithTag("auto_create_verify_otp_button").performScrollTo().performClick()
-      composeTestRule.waitForIdle()
+      // 4. Empty OTP submission via controller returns OtpEmpty; invalid OTP returns OtpInvalid
+      val context = ApplicationProvider.getApplicationContext<Context>()
+      viewModel.accountCreationController.submitOtpVerification(context)
       assertEquals(
         AccountCreationError.OtpEmpty,
         viewModel.accountCreationController.state.value.error,
       )
-
-      // 5. Submit invalid OTP -> OtpInvalid error
-      composeTestRule.onNodeWithTag("auto_create_otp_input").performScrollTo().performTextInput("1!")
-      composeTestRule.onNodeWithTag("auto_create_verify_otp_button").performScrollTo().performClick()
-      composeTestRule.waitForIdle()
+      viewModel.accountCreationController.onOtpChanged("1!")
+      viewModel.accountCreationController.submitOtpVerification(context)
       assertEquals(
         AccountCreationError.OtpInvalid,
         viewModel.accountCreationController.state.value.error,
       )
+      assertEquals(BulkOtpStatus.FAILED, viewModel.accountCreationController.state.value.otpStatus)
 
-      // 6. Open Live Verification banner & close cleanly back to Single Create
+      // 5. Open Live Verification banner & close cleanly back to Single Create
       composeTestRule.onNodeWithTag("auto_create_open_webview_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("live_verification_banner").assertIsDisplayed()

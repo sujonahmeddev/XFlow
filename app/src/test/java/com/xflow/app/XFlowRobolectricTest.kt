@@ -510,4 +510,59 @@ class XFlowRobolectricTest {
       File("${clientFile.absolutePath}.lock").delete()
     }
   }
+
+  @Test
+  fun `webview renderer crash auto recovers once with software fallback then shows retry overlay`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val (prefs, userFile) = createTempUserPreferences("renderer_crash")
+    val (repo, clientFile) = createTempClientRepository("renderer_clients")
+    try {
+      ensureOnlineNetwork(context)
+      val controller = XWebViewController()
+      val viewModel = XFlowViewModel(prefs, repo, webViewController = controller)
+      composeTestRule.setContent { XFlowTheme { XFlowApp(viewModel = viewModel) } }
+      composeTestRule.waitForIdle()
+
+      val firstView = controller.webView
+      assertNotNull(firstView)
+      assertEquals(0, controller.webViewGeneration)
+      assertFalse(controller.useSoftwareLayerFallback)
+
+      // 1st renderer crash -> auto-recovers silently with fresh WebView & software fallback
+      controller.onRendererGone(firstView!!, didCrash = true)
+      composeTestRule.waitForIdle()
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
+      composeTestRule.waitForIdle()
+
+      assertEquals(1, controller.webViewGeneration)
+      assertTrue(controller.useSoftwareLayerFallback)
+      assertTrue(controller.errorState is WebViewErrorState.None)
+      assertNotNull(controller.webView)
+      assertNotEquals(firstView, controller.webView)
+
+      // Stale callback from the already-replaced WebView must be ignored
+      controller.onRendererGone(firstView, didCrash = true)
+      assertEquals(1, controller.webViewGeneration)
+      assertTrue(controller.errorState is WebViewErrorState.None)
+
+      // 2nd consecutive crash before page finish -> shows RendererCrashed overlay with Retry
+      val secondView = controller.webView!!
+      controller.onRendererGone(secondView, didCrash = true)
+      composeTestRule.waitForIdle()
+      Shadows.shadowOf(Looper.getMainLooper()).idle()
+      composeTestRule.waitForIdle()
+
+      assertTrue(controller.errorState is WebViewErrorState.RendererCrashed)
+      composeTestRule.onNodeWithTag("webview_retry_button").assertIsDisplayed().performClick()
+      composeTestRule.waitForIdle()
+
+      assertEquals(2, controller.webViewGeneration)
+      assertTrue(controller.errorState is WebViewErrorState.None)
+      assertNotNull(controller.webView)
+    } finally {
+      userFile.delete()
+      clientFile.delete()
+      File("${clientFile.absolutePath}.lock").delete()
+    }
+  }
 }

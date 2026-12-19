@@ -86,11 +86,17 @@ fun BulkQueueScreen(
   onClearDone: () -> Unit,
   onToggleRevealPassword: (String) -> Unit,
   onEnterOtp: (BulkQueueItemUi) -> Unit,
+  onRetryOtpItem: (BulkQueueItemUi) -> Unit = {},
   onRetryItem: (BulkQueueItemUi) -> Unit,
   onCancelItem: (BulkQueueItemUi) -> Unit,
   onOpenClient: (BulkQueueItemUi) -> Unit,
   onViewDetails: (BulkQueueItemUi) -> Unit,
   onOpenLiveVerification: () -> Unit,
+  onSendActiveOtp: () -> Unit = {},
+  onOtpChanged: (String) -> Unit = {},
+  onVerifyActiveOtp: (String) -> Unit = {},
+  onResendActiveOtp: () -> Unit = {},
+  onCheckActiveCompletion: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   BackHandler(onBack = onBack)
@@ -171,21 +177,7 @@ fun BulkQueueScreen(
             }
           }
 
-          if (automationState.statusMessage.isNotBlank() || !automationState.lastError.isNullOrBlank()) {
-            Surface(
-              color = if (!automationState.lastError.isNullOrBlank()) ErrorRed.copy(alpha = 0.14f) else SurfaceDark,
-              shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, if (!automationState.lastError.isNullOrBlank()) ErrorRed.copy(alpha = 0.45f) else DividerSubtle),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text(
-                text = automationState.lastError?.takeIf { it.isNotBlank() } ?: automationState.statusMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = PrimaryTextWhite,
-                modifier = Modifier.padding(12.dp),
-              )
-            }
-          }
+          // Status banner and inline OTP card live inside LazyColumn below so small screens scroll smoothly
         }
       }
 
@@ -227,12 +219,61 @@ fun BulkQueueScreen(
           contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          if (automationState.statusMessage.isNotBlank() || !automationState.lastError.isNullOrBlank()) {
+            item(key = "queue_status_banner") {
+              Surface(
+                color = if (!automationState.lastError.isNullOrBlank()) ErrorRed.copy(alpha = 0.14f) else SurfaceDark,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (!automationState.lastError.isNullOrBlank()) ErrorRed.copy(alpha = 0.45f) else DividerSubtle),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(
+                  text = automationState.lastError?.takeIf { it.isNotBlank() } ?: automationState.statusMessage,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = PrimaryTextWhite,
+                  modifier = Modifier.padding(12.dp),
+                )
+              }
+            }
+          }
+
+          val activeId = automationState.activeQueueItemId
+          if (activeId != null && automationState.activeEmail.isNotBlank()) {
+            item(key = "queue_central_otp_card") {
+              CentralOtpVerificationCard(
+                title = stringResource(R.string.bulk_otp_title),
+                clientEmail = automationState.activeEmail,
+                clientBadge = stringResource(R.string.bulk_queue_client_num, automationState.activeClientNumber),
+                otpValue = automationState.otpInput,
+                otpStatus = automationState.activeOtpStatus,
+                isBusy = automationState.isBusy,
+                isSendingOtp = automationState.activeSendingOtp,
+                canSendOtp = automationState.activeEmail.isNotBlank(),
+                isOtpInputEnabled = automationState.isOtpInputActive,
+                resendCooldownSeconds = automationState.activeResendCooldownSeconds,
+                isError = !automationState.otpErrorMessage.isNullOrBlank(),
+                errorMessage = automationState.otpErrorMessage,
+                statusMessage = automationState.resendStatusMessage ?: automationState.statusMessage,
+                onSendOtpClick = onSendActiveOtp,
+                onOtpChanged = onOtpChanged,
+                onVerifyClick = { onVerifyActiveOtp(activeId) },
+                onResendClick = onResendActiveOtp,
+                onOpenLiveView = onOpenLiveVerification,
+                onVerifyCompletion = onCheckActiveCompletion,
+                sendButtonTestTag = "bulk_queue_send_otp_button",
+                inputTestTag = "bulk_queue_otp_input",
+                verifyButtonTestTag = "bulk_queue_otp_verify_button",
+              )
+            }
+          }
+
           items(items, key = { it.id }) { item ->
             QueueItemCard(
               item = item,
               revealedPassword = revealedPasswords[item.id],
               onToggleReveal = { onToggleRevealPassword(item.id) },
               onEnterOtp = { onEnterOtp(item) },
+              onRetryOtp = { onRetryOtpItem(item) },
               onRetry = { onRetryItem(item) },
               onCancel = { onCancelItem(item) },
               onOpenClient = { onOpenClient(item) },
@@ -251,6 +292,7 @@ private fun QueueItemCard(
   revealedPassword: String?,
   onToggleReveal: () -> Unit,
   onEnterOtp: () -> Unit,
+  onRetryOtp: () -> Unit,
   onRetry: () -> Unit,
   onCancel: () -> Unit,
   onOpenClient: () -> Unit,
@@ -365,6 +407,18 @@ private fun QueueItemCard(
             Text(stringResource(R.string.bulk_queue_open_otp), style = MaterialTheme.typography.labelMedium, color = QueueAmber)
           }
         }
+        if (item.queueStatus == BulkQueueStatus.FAILED) {
+          OutlinedButton(
+            onClick = onRetryOtp,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, QueueAmber),
+            modifier = Modifier.height(48.dp).testTag("queue_retry_otp_button_${item.id}"),
+          ) {
+            Icon(Icons.Outlined.Key, contentDescription = null, tint = QueueAmber, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(4.dp))
+            Text(stringResource(R.string.bulk_queue_retry_otp), style = MaterialTheme.typography.labelMedium, color = QueueAmber)
+          }
+        }
         if (item.queueStatus == BulkQueueStatus.FAILED || item.queueStatus == BulkQueueStatus.PAUSED || item.queueStatus == BulkQueueStatus.CANCELLED) {
           OutlinedButton(
             onClick = onRetry,
@@ -374,7 +428,7 @@ private fun QueueItemCard(
           ) {
             Icon(Icons.Outlined.Refresh, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.size(4.dp))
-            Text(stringResource(R.string.bulk_queue_retry), style = MaterialTheme.typography.labelMedium, color = AccentBlue)
+            Text(stringResource(R.string.bulk_queue_retry_client), style = MaterialTheme.typography.labelMedium, color = AccentBlue)
           }
         }
         if (item.queueStatus == BulkQueueStatus.COMPLETED && item.linkedClientId != null) {

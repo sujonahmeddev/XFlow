@@ -88,6 +88,9 @@ data class AccountCreationUiState(
   val passwordDaySuffix: String = RandomPasswordGenerator.currentLocalDaySuffix(),
   val otpStatus: BulkOtpStatus = BulkOtpStatus.NOT_STARTED,
   val otpStatusMessage: String = "",
+  val otpSending: Boolean = false,
+  val otpSentForEmail: String = "",
+  val otpResendCooldownSeconds: Int = 0,
   val createdClientId: String? = null,
   val createdClientName: String? = null,
   val profileDraft: AutomationProfileDraft = AutomationProfileDraft.generateDefault(),
@@ -100,7 +103,15 @@ data class AccountCreationUiState(
   val isLiveWebViewSheetOpen: Boolean = false,
   val emailError: Boolean = false,
   val otpError: Boolean = false,
-)
+) {
+  val isOtpInputActive: Boolean
+    get() =
+      otpStatus == BulkOtpStatus.OTP_SENT ||
+        otpStatus == BulkOtpStatus.PENDING ||
+        otpStatus == BulkOtpStatus.VERIFYING ||
+        otpStatus == BulkOtpStatus.VERIFIED ||
+        otpStatus == BulkOtpStatus.FAILED
+}
 
 object AutomationInputValidator {
   private val strictEmailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")

@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -105,11 +106,17 @@ fun CentralOtpVerificationCard(
   errorMessage: String?,
   statusMessage: String?,
   clientBadge: String? = null,
+  isSendingOtp: Boolean = false,
+  canSendOtp: Boolean = true,
+  isOtpInputEnabled: Boolean = true,
+  resendCooldownSeconds: Int = 0,
+  onSendOtpClick: (() -> Unit)? = null,
   onOtpChanged: (String) -> Unit,
   onVerifyClick: () -> Unit,
   onResendClick: (() -> Unit)? = null,
   onOpenLiveView: (() -> Unit)? = null,
   onVerifyCompletion: (() -> Unit)? = null,
+  sendButtonTestTag: String = "central_otp_send_button",
   inputTestTag: String = "central_otp_input",
   verifyButtonTestTag: String = "central_otp_verify_button",
   modifier: Modifier = Modifier,
@@ -117,11 +124,45 @@ fun CentralOtpVerificationCard(
   val statusColor =
     when (otpStatus) {
       BulkOtpStatus.VERIFIED -> SuccessGreen
+      BulkOtpStatus.REQUEST_FAILED,
       BulkOtpStatus.FAILED -> ErrorRed
+      BulkOtpStatus.SENDING_OTP,
       BulkOtpStatus.VERIFYING,
       BulkOtpStatus.OTP_SENT -> AccentBlue
       BulkOtpStatus.PENDING -> HubAmber
       BulkOtpStatus.NOT_STARTED -> SecondaryTextGray
+    }
+
+  val isOtpAlreadySent =
+    otpStatus == BulkOtpStatus.OTP_SENT ||
+      otpStatus == BulkOtpStatus.PENDING ||
+      otpStatus == BulkOtpStatus.VERIFYING ||
+      otpStatus == BulkOtpStatus.VERIFIED
+
+  val sendButtonEnabled =
+    canSendOtp && !isBusy && !isSendingOtp && (!isOtpAlreadySent || otpStatus == BulkOtpStatus.REQUEST_FAILED)
+
+  val sendButtonLabel =
+    when {
+      isSendingOtp || otpStatus == BulkOtpStatus.SENDING_OTP -> stringResource(R.string.otp_sending_button)
+      otpStatus == BulkOtpStatus.REQUEST_FAILED -> stringResource(R.string.otp_retry_send_button)
+      isOtpAlreadySent -> stringResource(R.string.otp_sent_button)
+      else -> stringResource(R.string.otp_send_button)
+    }
+
+  val resendEnabled =
+    canSendOtp &&
+      !isBusy &&
+      !isSendingOtp &&
+      (resendCooldownSeconds <= 0 || otpStatus == BulkOtpStatus.REQUEST_FAILED || otpStatus == BulkOtpStatus.FAILED)
+
+  val resendLabel =
+    if (resendCooldownSeconds > 0 && otpStatus != BulkOtpStatus.REQUEST_FAILED && otpStatus != BulkOtpStatus.FAILED) {
+      stringResource(R.string.otp_resend_cooldown, resendCooldownSeconds)
+    } else if (otpStatus == BulkOtpStatus.REQUEST_FAILED) {
+      stringResource(R.string.otp_retry_send_button)
+    } else {
+      stringResource(R.string.otp_resend_button)
     }
 
   Surface(
@@ -132,7 +173,10 @@ fun CentralOtpVerificationCard(
         width = 1.dp,
         color =
           when {
-            isError || !errorMessage.isNullOrBlank() -> ErrorRed.copy(alpha = 0.65f)
+            isError ||
+              !errorMessage.isNullOrBlank() ||
+              otpStatus == BulkOtpStatus.REQUEST_FAILED ||
+              otpStatus == BulkOtpStatus.FAILED -> ErrorRed.copy(alpha = 0.65f)
             otpStatus == BulkOtpStatus.PENDING || otpStatus == BulkOtpStatus.OTP_SENT ->
               HubAmber.copy(alpha = 0.65f)
             otpStatus == BulkOtpStatus.VERIFIED -> SuccessGreen.copy(alpha = 0.6f)
@@ -203,7 +247,14 @@ fun CentralOtpVerificationCard(
         Text(
           text = statusMessage,
           style = MaterialTheme.typography.bodySmall,
-          color = if (otpStatus == BulkOtpStatus.VERIFIED) SuccessGreen else SecondaryTextGray,
+          color =
+            when (otpStatus) {
+              BulkOtpStatus.VERIFIED,
+              BulkOtpStatus.OTP_SENT -> SuccessGreen
+              BulkOtpStatus.REQUEST_FAILED,
+              BulkOtpStatus.FAILED -> ErrorRed
+              else -> SecondaryTextGray
+            },
         )
       }
 
@@ -223,46 +274,121 @@ fun CentralOtpVerificationCard(
         }
       }
 
+      if (onSendOtpClick != null) {
+        OutlinedButton(
+          onClick = onSendOtpClick,
+          enabled = sendButtonEnabled,
+          shape = RoundedCornerShape(12.dp),
+          border =
+            BorderStroke(
+              width = 1.dp,
+              color =
+                when {
+                  otpStatus == BulkOtpStatus.REQUEST_FAILED -> ErrorRed
+                  isOtpAlreadySent -> SuccessGreen.copy(alpha = 0.55f)
+                  sendButtonEnabled -> AccentBlue
+                  else -> DividerSubtle
+                },
+            ),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag(sendButtonTestTag),
+        ) {
+          if (isSendingOtp || otpStatus == BulkOtpStatus.SENDING_OTP) {
+            CircularProgressIndicator(
+              color = AccentBlue,
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(16.dp),
+            )
+          } else {
+            Icon(
+              imageVector =
+                if (otpStatus == BulkOtpStatus.REQUEST_FAILED) Icons.Outlined.Refresh
+                else Icons.AutoMirrored.Outlined.Send,
+              contentDescription = null,
+              tint =
+                when {
+                  otpStatus == BulkOtpStatus.REQUEST_FAILED -> ErrorRed
+                  isOtpAlreadySent -> SuccessGreen
+                  sendButtonEnabled -> AccentBlue
+                  else -> SecondaryTextGray
+                },
+              modifier = Modifier.size(18.dp),
+            )
+          }
+          Spacer(modifier = Modifier.size(8.dp))
+          Text(
+            text = sendButtonLabel,
+            style = MaterialTheme.typography.titleSmall,
+            color =
+              when {
+                otpStatus == BulkOtpStatus.REQUEST_FAILED -> ErrorRed
+                isOtpAlreadySent -> SuccessGreen
+                sendButtonEnabled -> AccentBlue
+                else -> SecondaryTextGray
+              },
+          )
+        }
+      }
+
       OutlinedTextField(
         value = otpValue,
         onValueChange = onOtpChanged,
+        enabled = isOtpInputEnabled && !isSendingOtp,
         label = { Text(stringResource(R.string.bulk_otp_field_label)) },
-        placeholder = { Text(stringResource(R.string.bulk_otp_field_placeholder)) },
+        placeholder = { Text(stringResource(R.string.otp_field_6digit_placeholder)) },
+        supportingText =
+          if (!isOtpInputEnabled) {
+            {
+              Text(
+                text = stringResource(R.string.otp_input_locked_hint),
+                color = SecondaryTextGray,
+              )
+            }
+          } else {
+            null
+          },
         singleLine = true,
         isError = isError || !errorMessage.isNullOrBlank(),
         leadingIcon = {
           Icon(
             imageVector = Icons.Outlined.Key,
             contentDescription = null,
-            tint = SecondaryTextGray,
+            tint = if (isOtpInputEnabled) AccentBlue else SecondaryTextGray,
             modifier = Modifier.size(20.dp),
           )
         },
         keyboardOptions =
-          KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+          KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
         colors =
           OutlinedTextFieldDefaults.colors(
             focusedBorderColor = AccentBlue,
             unfocusedBorderColor = DividerSubtle,
+            disabledBorderColor = DividerSubtle.copy(alpha = 0.5f),
             errorBorderColor = ErrorRed,
             focusedTextColor = PrimaryTextWhite,
             unfocusedTextColor = PrimaryTextWhite,
+            disabledTextColor = SecondaryTextGray,
             focusedContainerColor = SecondarySurfaceDark,
             unfocusedContainerColor = SecondarySurfaceDark,
+            disabledContainerColor = SecondarySurfaceDark.copy(alpha = 0.5f),
             cursorColor = AccentBlue,
           ),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().testTag(inputTestTag),
       )
 
+      val verifyEnabled = !isBusy && !isSendingOtp && otpValue.trim().isNotEmpty()
       Button(
         onClick = onVerifyClick,
-        enabled = !isBusy,
-        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+        enabled = verifyEnabled,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = AccentBlue,
+            disabledContainerColor = SecondarySurfaceDark,
+          ),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().height(50.dp).testTag(verifyButtonTestTag),
       ) {
-        if (isBusy) {
+        if (isBusy && otpStatus == BulkOtpStatus.VERIFYING) {
           CircularProgressIndicator(
             color = PrimaryTextWhite,
             strokeWidth = 2.dp,
@@ -272,7 +398,7 @@ fun CentralOtpVerificationCard(
           Icon(
             imageVector = Icons.Outlined.VerifiedUser,
             contentDescription = null,
-            tint = PrimaryTextWhite,
+            tint = if (verifyEnabled) PrimaryTextWhite else SecondaryTextGray,
             modifier = Modifier.size(18.dp),
           )
         }
@@ -280,7 +406,7 @@ fun CentralOtpVerificationCard(
         Text(
           text = stringResource(R.string.central_otp_verify_continue),
           style = MaterialTheme.typography.titleSmall,
-          color = PrimaryTextWhite,
+          color = if (verifyEnabled) PrimaryTextWhite else SecondaryTextGray,
         )
       }
 
@@ -292,22 +418,26 @@ fun CentralOtpVerificationCard(
           if (onResendClick != null) {
             OutlinedButton(
               onClick = onResendClick,
-              enabled = !isBusy,
+              enabled = resendEnabled,
               shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, DividerSubtle),
+              border =
+                BorderStroke(
+                  1.dp,
+                  if (resendEnabled) DividerSubtle else DividerSubtle.copy(alpha = 0.45f),
+                ),
               modifier = Modifier.weight(1f).height(48.dp).testTag("central_otp_resend_button"),
             ) {
               Icon(
                 imageVector = Icons.Outlined.Refresh,
                 contentDescription = null,
-                tint = PrimaryTextWhite,
+                tint = if (resendEnabled) PrimaryTextWhite else SecondaryTextGray,
                 modifier = Modifier.size(16.dp),
               )
               Spacer(modifier = Modifier.size(4.dp))
               Text(
-                text = stringResource(R.string.bulk_otp_resend_button),
+                text = resendLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = PrimaryTextWhite,
+                color = if (resendEnabled) PrimaryTextWhite else SecondaryTextGray,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -596,6 +726,7 @@ fun BulkCreateScreen(
   onOpenQueue: () -> Unit,
   onOpenDashboard: () -> Unit,
   onOpenExportAll: () -> Unit,
+  onSendOtp: () -> Unit = {},
   onOtpChanged: (String) -> Unit,
   onVerifyOtp: (String) -> Unit,
   onResendOtp: () -> Unit,
@@ -696,14 +827,20 @@ fun BulkCreateScreen(
             otpValue = bulkAutoState.otpInput,
             otpStatus = bulkAutoState.activeOtpStatus,
             isBusy = bulkAutoState.isBusy,
+            isSendingOtp = bulkAutoState.activeSendingOtp,
+            canSendOtp = bulkAutoState.activeEmail.isNotBlank(),
+            isOtpInputEnabled = bulkAutoState.isOtpInputActive,
+            resendCooldownSeconds = bulkAutoState.activeResendCooldownSeconds,
             isError = !bulkAutoState.otpErrorMessage.isNullOrBlank(),
             errorMessage = bulkAutoState.otpErrorMessage,
             statusMessage = bulkAutoState.resendStatusMessage ?: bulkAutoState.statusMessage,
+            onSendOtpClick = onSendOtp,
             onOtpChanged = onOtpChanged,
             onVerifyClick = { if (activeId != null) onVerifyOtp(activeId) },
             onResendClick = onResendOtp,
             onOpenLiveView = onOpenLiveVerification,
             onVerifyCompletion = onCheckCompletion,
+            sendButtonTestTag = "bulk_create_send_otp_button",
             inputTestTag = "bulk_create_otp_input",
             verifyButtonTestTag = "bulk_create_otp_verify_button",
           )

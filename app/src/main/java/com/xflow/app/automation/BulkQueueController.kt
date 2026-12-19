@@ -2,6 +2,7 @@ package com.xflow.app.automation
 
 import android.content.Context
 import com.xflow.app.data.AutomationInputValidator
+import com.xflow.app.data.AutomationProfileDraft
 import com.xflow.app.data.BulkClientRepository
 import com.xflow.app.data.BulkOtpStatus
 import com.xflow.app.data.BulkQueueItemUi
@@ -15,6 +16,7 @@ import com.xflow.app.webview.XAccountAutomationBridge
 import com.xflow.app.webview.XWebViewController
 import com.xflow.app.webview.isNetworkAvailable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,8 @@ data class BulkAutomationState(
   val activeClientNumber: Int = 0,
   val activeEmail: String = "",
   val activeOtpStatus: BulkOtpStatus = BulkOtpStatus.NOT_STARTED,
+  val activeSendingOtp: Boolean = false,
+  val activeResendCooldownSeconds: Int = 0,
   val otpInput: String = "",
   val otpErrorMessage: String? = null,
   val statusMessage: String = "",
@@ -38,14 +42,24 @@ data class BulkAutomationState(
   val isLiveVerificationOpen: Boolean = false,
   val resendStatusMessage: String? = null,
   val lastCompletedClientName: String? = null,
-)
+) {
+  val isOtpInputActive: Boolean
+    get() =
+      activeOtpStatus == BulkOtpStatus.OTP_SENT ||
+        activeOtpStatus == BulkOtpStatus.PENDING ||
+        activeOtpStatus == BulkOtpStatus.VERIFYING ||
+        activeOtpStatus == BulkOtpStatus.VERIFIED ||
+        activeOtpStatus == BulkOtpStatus.FAILED
+}
 
 /**
- * Coordinates the persisted Bulk Account Creation Queue workflow.
- * - Uses each queue item's unique Android Keystore encrypted password (never Default Password).
- * - Strictly isolates OTP input to the single activeQueueItemId and clears it on any item switch.
- * - Never bypasses CAPTCHA/verification and only marks COMPLETED after verified X session state.
- * - Automatically creates/links the ClientAccount record and advances to the next READY client.
+ * Coordinates the persisted Bulk Account Creation Queue workflow:
+ * - Processes strictly ONE client at a time (never keeps multiple concurrent OTP requests active)
+ * - Uses each queue item's unique Android Keystore encrypted password
+ * - Polls official X signup SPA transitions and only marks "OTP Sent" once confirmed by X
+ * - Enforces a 30s resend cooldown and strict OTP isolation per client email
+ * - Supports both Retry OTP and Retry Client on failed queue entries
+ * - Auto-saves verified accounts to Client Account Manager and advances to the next READY client
  */
 class BulkQueueController(
   private val scope: CoroutineScope,
@@ -60,13 +74,23 @@ class BulkQueueController(
   val state: StateFlow<BulkAutomationState> = _state.asStateFlow()
 
   private var awaitingSignupPageLoad = false
+  private var isPollingActive = false
+  private var pollAttemptCount = 0
+  private var pollJob: Job? = null
+  private var cooldownJob: Job? = null
 
   fun startOrNext(context: Context, specificItemId: String? = null) {
     val repo = bulkRepository ?: return
+    // Enforce single active OTP request lock
+    if (_state.value.activeSendingOtp || isPollingActive) {
+      return
+    }
     if (!networkChecker(context)) {
       _state.update {
         it.copy(
           isBusy = false,
+          activeSendingOtp = false,
+          activeOtpStatus = BulkOtpStatus.REQUEST_FAILED,
           lastError = "No internet connection. Check your network and retry.",
           statusMessage = "Paused due to network error.",
         )
@@ -81,7 +105,7 @@ class BulkQueueController(
             repo.updateQueueItemState(
               itemId = entity.id,
               queueStatus = BulkQueueStatus.PROCESSING,
-              otpStatus = BulkOtpStatus.PENDING,
+              otpStatus = BulkOtpStatus.SENDING_OTP,
               lastError = "",
             )
           }
@@ -90,7 +114,7 @@ class BulkQueueController(
             repo.updateQueueItemState(
               itemId = next.id,
               queueStatus = BulkQueueStatus.PROCESSING,
-              otpStatus = BulkOtpStatus.PENDING,
+              otpStatus = BulkOtpStatus.SENDING_OTP,
               lastError = "",
             )
           }
@@ -101,14 +125,21 @@ class BulkQueueController(
           it.copy(
             isQueueRunning = false,
             isBusy = false,
+            activeSendingOtp = false,
             activeQueueItemId = null,
             activeEmail = "",
+            activeOtpStatus = BulkOtpStatus.NOT_STARTED,
             otpInput = "",
             statusMessage = "No READY clients remaining in the queue.",
           )
         }
         return@launch
       }
+
+      cancelCooldownTimer()
+      pollAttemptCount = 0
+      isPollingActive = true
+      awaitingSignupPageLoad = true
 
       // Reset OTP buffer strictly when activating a client so OTPs never leak across clients
       _state.update {
@@ -118,18 +149,20 @@ class BulkQueueController(
           activeQueueItemId = item.id,
           activeClientNumber = item.clientNumber,
           activeEmail = item.email,
+          activeOtpStatus = BulkOtpStatus.SENDING_OTP,
+          activeSendingOtp = true,
+          activeResendCooldownSeconds = 0,
           otpInput = "",
           otpErrorMessage = null,
           resendStatusMessage = null,
           lastError = null,
           isBusy = true,
           isCaptchaChallengeActive = false,
-          statusMessage = "Opening X signup for Client #${item.clientNumber} (${item.email})…",
+          statusMessage = "Sending OTP request via X signup for Client #${item.clientNumber} (${item.email})…",
         )
       }
 
-      // Clear any previous signup/session cookies? No — preserve primary/active slot cookies untouched.
-      awaitingSignupPageLoad = true
+      scheduleLoadTimeout(item.id)
       webViewController.loadUrl(
         XAccountAutomationBridge.X_SIGNUP_URL,
         force = true,
@@ -138,8 +171,113 @@ class BulkQueueController(
     }
   }
 
+  fun sendOtpForActiveClient(context: Context, forceResend: Boolean = false) {
+    val current = _state.value
+    val activeId = current.activeQueueItemId ?: return
+    if (current.activeSendingOtp || isPollingActive) return
+    if (forceResend && current.activeResendCooldownSeconds > 0 && current.activeOtpStatus != BulkOtpStatus.REQUEST_FAILED) {
+      _state.update {
+        it.copy(resendStatusMessage = "Please wait ${current.activeResendCooldownSeconds}s before resending OTP.")
+      }
+      return
+    }
+    if (
+      !forceResend &&
+        (current.activeOtpStatus == BulkOtpStatus.OTP_SENT ||
+          current.activeOtpStatus == BulkOtpStatus.PENDING)
+    ) {
+      _state.update {
+        it.copy(resendStatusMessage = "OTP already requested for ${current.activeEmail}. Enter the code below.")
+      }
+      return
+    }
+    if (!networkChecker(context)) {
+      _state.update {
+        it.copy(
+          activeOtpStatus = BulkOtpStatus.REQUEST_FAILED,
+          resendStatusMessage = "No internet connection. Unable to send OTP.",
+          lastError = "No internet connection.",
+        )
+      }
+      return
+    }
+
+    val webView = webViewController.webView
+    if (
+      webView != null &&
+        XAccountAutomationBridge.isTrustedAccountHost(webView.url) &&
+        webView.url.orEmpty().contains("/i/flow/signup", ignoreCase = true)
+    ) {
+      pollAttemptCount = 0
+      isPollingActive = true
+      _state.update {
+        it.copy(
+          activeSendingOtp = true,
+          activeOtpStatus = BulkOtpStatus.SENDING_OTP,
+          isBusy = true,
+          otpErrorMessage = null,
+          resendStatusMessage = "Sending OTP request for ${it.activeEmail}…",
+        )
+      }
+      if (forceResend) {
+        XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
+          if (clicked) {
+            cancelPolling()
+            startResendCooldown()
+            scope.launch {
+              bulkRepository?.updateQueueItemState(
+                itemId = activeId,
+                queueStatus = BulkQueueStatus.OTP_SENT,
+                otpStatus = BulkOtpStatus.OTP_SENT,
+                lastError = "",
+              )
+            }
+            _state.update {
+              it.copy(
+                activeSendingOtp = false,
+                isBusy = false,
+                activeOtpStatus = BulkOtpStatus.OTP_SENT,
+                resendStatusMessage = "OTP resend requested for ${it.activeEmail}. Check inbox.",
+              )
+            }
+          } else {
+            runAutofillPollForItem(activeId)
+          }
+        }
+      } else {
+        runAutofillPollForItem(activeId)
+      }
+    } else {
+      startOrNext(context, specificItemId = activeId)
+    }
+  }
+
+  fun retryOtpForItem(item: BulkQueueItemUi, context: Context) {
+    val isDifferentItem = _state.value.activeQueueItemId != item.id
+    if (isDifferentItem && (_state.value.activeSendingOtp || isPollingActive)) {
+      _state.update {
+        it.copy(lastError = "Finish or pause the active client's OTP request first.")
+      }
+      return
+    }
+    _state.update {
+      it.copy(
+        activeQueueItemId = item.id,
+        activeClientNumber = item.clientNumber,
+        activeEmail = item.email,
+        otpInput = if (isDifferentItem) "" else it.otpInput,
+        otpErrorMessage = null,
+        resendStatusMessage = null,
+        activeOtpStatus = BulkOtpStatus.NOT_STARTED,
+        activeResendCooldownSeconds = 0,
+      )
+    }
+    sendOtpForActiveClient(context, forceResend = true)
+  }
+
   fun pauseQueue() {
     awaitingSignupPageLoad = false
+    cancelPolling()
     val repo = bulkRepository ?: return
     scope.launch {
       repo.pauseActiveQueueItems()
@@ -148,6 +286,7 @@ class BulkQueueController(
           isQueueRunning = false,
           isPaused = true,
           isBusy = false,
+          activeSendingOtp = false,
           statusMessage = "Queue paused. Progress is safely saved.",
         )
       }
@@ -164,6 +303,9 @@ class BulkQueueController(
   }
 
   fun retryItem(item: BulkQueueItemUi, context: Context) {
+    if (_state.value.activeSendingOtp || isPollingActive) {
+      return
+    }
     val repo = bulkRepository ?: return
     scope.launch {
       repo.updateQueueItemState(
@@ -187,10 +329,15 @@ class BulkQueueController(
       )
       if (_state.value.activeQueueItemId == itemId) {
         awaitingSignupPageLoad = false
+        cancelPolling()
+        cancelCooldownTimer()
         _state.update {
           it.copy(
             activeQueueItemId = null,
             activeEmail = "",
+            activeOtpStatus = BulkOtpStatus.NOT_STARTED,
+            activeSendingOtp = false,
+            activeResendCooldownSeconds = 0,
             otpInput = "",
             isBusy = false,
             isQueueRunning = false,
@@ -202,13 +349,13 @@ class BulkQueueController(
   }
 
   fun openOtpForItem(item: BulkQueueItemUi) {
-    // Switching OTP item clears any previous client's OTP immediately
     val isDifferentItem = _state.value.activeQueueItemId != item.id
     _state.update {
       it.copy(
         activeQueueItemId = item.id,
         activeClientNumber = item.clientNumber,
         activeEmail = item.email,
+        activeOtpStatus = if (isDifferentItem) item.otpStatus else it.activeOtpStatus,
         otpInput = if (isDifferentItem) "" else it.otpInput,
         otpErrorMessage = null,
         resendStatusMessage = null,
@@ -220,7 +367,17 @@ class BulkQueueController(
 
   fun onOtpInputChanged(value: String) {
     _state.update {
-      it.copy(otpInput = value, otpErrorMessage = null, resendStatusMessage = null)
+      it.copy(
+        otpInput = value,
+        otpErrorMessage = null,
+        resendStatusMessage = null,
+        activeOtpStatus =
+          if (it.activeOtpStatus == BulkOtpStatus.OTP_SENT && value.isNotBlank()) {
+            BulkOtpStatus.PENDING
+          } else {
+            it.activeOtpStatus
+          },
+      )
     }
   }
 
@@ -233,129 +390,210 @@ class BulkQueueController(
   }
 
   fun onWebViewPageFinished(url: String) {
-    if (!awaitingSignupPageLoad) return
+    if (!awaitingSignupPageLoad && !isPollingActive) return
     val activeId = _state.value.activeQueueItemId ?: return
     if (!XAccountAutomationBridge.isTrustedAccountHost(url)) {
       awaitingSignupPageLoad = false
-      failItem(activeId, "Blocked automation outside official X domain.")
+      cancelPolling()
+      failItem(activeId, "Blocked automation outside official X domain.", BulkOtpStatus.REQUEST_FAILED)
       return
     }
-    awaitingSignupPageLoad = false
-    scope.launch {
-      delay(450L)
-      runAutofillForItem(activeId)
+    if (awaitingSignupPageLoad) {
+      awaitingSignupPageLoad = false
+      pollJob?.cancel()
+      pollAttemptCount = 0
+      pollJob =
+        scope.launch {
+          delay(500L)
+          if (isPollingActive) runAutofillPollForItem(activeId)
+        }
     }
   }
 
-  private fun runAutofillForItem(itemId: String) {
+  fun onWebViewUrlVisited(url: String) {
+    if (!isPollingActive) return
+    val activeId = _state.value.activeQueueItemId ?: return
+    if (url.contains("/home", ignoreCase = true) && webViewController.isXSessionConnected()) {
+      cancelPolling()
+      completeActiveItemAndAdvance(activeId)
+    } else if (url.contains("/i/flow/signup", ignoreCase = true) && awaitingSignupPageLoad) {
+      awaitingSignupPageLoad = false
+      pollJob?.cancel()
+      pollAttemptCount = 0
+      pollJob =
+        scope.launch {
+          delay(500L)
+          if (isPollingActive) runAutofillPollForItem(activeId)
+        }
+    }
+  }
+
+  fun onWebViewLoadError(description: String) {
+    if (!awaitingSignupPageLoad && !isPollingActive) return
+    val activeId = _state.value.activeQueueItemId ?: return
+    awaitingSignupPageLoad = false
+    cancelPolling()
+    failItem(
+      activeId,
+      "X signup page failed to load (${description.ifBlank { "network error" }}). Tap Retry OTP.",
+      BulkOtpStatus.REQUEST_FAILED,
+    )
+  }
+
+  private fun scheduleLoadTimeout(itemId: String) {
+    pollJob?.cancel()
+    pollJob =
+      scope.launch {
+        delay(LOAD_TIMEOUT_MS)
+        if (awaitingSignupPageLoad && isPollingActive && _state.value.activeQueueItemId == itemId) {
+          awaitingSignupPageLoad = false
+          cancelPolling()
+          failItem(
+            itemId,
+            "X signup page timed out while loading. Check connection and tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
+          )
+        }
+      }
+  }
+
+  private fun runAutofillPollForItem(itemId: String) {
     val repo = bulkRepository ?: return
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
-      failItem(itemId, "Official X signup page is not loaded. Tap Open Live Verification to inspect.")
+      cancelPolling()
+      failItem(
+        itemId,
+        "Official X signup page is not loaded. Open Live View or tap Retry OTP.",
+        BulkOtpStatus.REQUEST_FAILED,
+      )
       return
     }
+    pollAttemptCount += 1
     scope.launch {
-      val item = repo.getQueueItemEntity(itemId) ?: return@launch
+      val item = repo.getQueueItemEntity(itemId) ?: run {
+        cancelPolling()
+        return@launch
+      }
       val decryptedPassword = repo.decryptQueueItemPassword(itemId)
       if (decryptedPassword.isNullOrEmpty()) {
-        failItem(itemId, "Could not decrypt this client's generated password.")
+        cancelPolling()
+        failItem(itemId, "Could not decrypt this client's generated password.", BulkOtpStatus.REQUEST_FAILED)
         return@launch
       }
       val profileDraft =
-        com.xflow.app.data.AutomationProfileDraft(
+        AutomationProfileDraft(
           displayName = item.displayName,
           username = item.username,
           birthYear = item.birthYear,
           birthMonth = item.birthMonth,
           birthDay = item.birthDay,
         )
-      XAccountAutomationBridge.runDetailsAutofill(
+      XAccountAutomationBridge.runOtpSendRequest(
         webView = webView,
         profile = profileDraft,
         email = item.email,
         defaultPassword = decryptedPassword,
+        clickPrimaryWhenReady = true,
       ) { result ->
         handleAutofillResult(itemId, result)
       }
     }
   }
 
+  private fun scheduleNextPoll(itemId: String, delayMs: Long = POLL_INTERVAL_MS) {
+    pollJob?.cancel()
+    pollJob =
+      scope.launch {
+        delay(delayMs)
+        if (isPollingActive && _state.value.activeQueueItemId == itemId) {
+          runAutofillPollForItem(itemId)
+        }
+      }
+  }
+
   private fun handleAutofillResult(itemId: String, result: AutomationInspectionResult) {
     val repo = bulkRepository ?: return
     when {
-      !result.isAllowedHost -> failItem(itemId, "Blocked automation outside official X domain.")
+      !result.isAllowedHost -> {
+        cancelPolling()
+        failItem(itemId, "Blocked automation outside official X domain.", BulkOtpStatus.REQUEST_FAILED)
+      }
+      result.looksCompleted || webViewController.isXSessionConnected() -> {
+        cancelPolling()
+        completeActiveItemAndAdvance(itemId)
+      }
       result.hasCaptchaChallenge -> {
+        cancelPolling()
         scope.launch {
           repo.updateQueueItemState(
             itemId = itemId,
-            queueStatus = BulkQueueStatus.WAITING_OTP,
-            otpStatus = BulkOtpStatus.PENDING,
-            lastError = "Manual verification or CAPTCHA required.",
+            queueStatus = BulkQueueStatus.FAILED,
+            otpStatus = BulkOtpStatus.REQUEST_FAILED,
+            lastError = "Human verification/CAPTCHA required before OTP.",
           )
           _state.update {
             it.copy(
               isBusy = false,
+              activeSendingOtp = false,
+              activeOtpStatus = BulkOtpStatus.REQUEST_FAILED,
               isCaptchaChallengeActive = true,
-              statusMessage = "Verification/CAPTCHA required. Complete it in Live Verification, then continue.",
+              statusMessage = "Complete verification in Live View, then tap Retry OTP.",
               lastError = "Manual verification required before continuing.",
             )
           }
         }
       }
-      result.pageErrorText.isNotBlank() -> failItem(itemId, result.pageErrorText)
-      result.hasOtpField || result.foundAnyField -> {
+      result.pageErrorText.isNotBlank() -> {
+        cancelPolling()
+        failItem(itemId, result.pageErrorText, BulkOtpStatus.REQUEST_FAILED)
+      }
+      // ONLY confirm OTP Sent when X actually exposes the OTP input or confirmation text!
+      result.hasOtpField || result.otpConfirmationDetected -> {
+        cancelPolling()
+        startResendCooldown()
         scope.launch {
-          if (result.clickedPrimaryAction && !result.hasOtpField) {
-            repo.updateQueueItemState(
-              itemId = itemId,
-              queueStatus = BulkQueueStatus.OTP_SENT,
-              otpStatus = BulkOtpStatus.OTP_SENT,
-              lastError = "",
-            )
-          }
           repo.updateQueueItemState(
             itemId = itemId,
-            queueStatus = BulkQueueStatus.WAITING_OTP,
-            otpStatus = BulkOtpStatus.PENDING,
+            queueStatus = BulkQueueStatus.OTP_SENT,
+            otpStatus = BulkOtpStatus.OTP_SENT,
             lastError = "",
           )
           _state.update {
             it.copy(
               isBusy = false,
+              activeSendingOtp = false,
               isCaptchaChallengeActive = false,
-              activeOtpStatus = BulkOtpStatus.PENDING,
-              statusMessage =
-                if (result.clickedPrimaryAction) {
-                  "OTP send requested! Waiting for OTP for ${_state.value.activeEmail}."
-                } else {
-                  "Waiting for manual Email OTP for ${_state.value.activeEmail}."
-                },
+              activeOtpStatus = BulkOtpStatus.OTP_SENT,
+              resendStatusMessage = null,
+              lastError = null,
+              statusMessage = "OTP Sent to ${it.activeEmail}. Enter the 6-digit code in the OTP card.",
             )
           }
-          onRequestOpenOtpScreen()
         }
       }
-      result.clickedPrimaryAction -> {
-        scope.launch {
-          delay(550L)
-          runAutofillForItem(itemId)
+      result.clickedCreateAccount || result.clickedUseEmail || result.clickedPrimaryAction -> {
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(itemId, delayMs = STEP_TRANSITION_DELAY_MS)
+        } else {
+          cancelPolling()
+          failItem(
+            itemId,
+            "X did not confirm the OTP screen yet. Check Live View and tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
+          )
         }
       }
       else -> {
-        scope.launch {
-          repo.updateQueueItemState(
-            itemId = itemId,
-            queueStatus = BulkQueueStatus.WAITING_OTP,
-            otpStatus = BulkOtpStatus.PENDING,
-            lastError = "Signup form not detected yet. Open Live Verification to continue.",
+        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          scheduleNextPoll(itemId, delayMs = POLL_INTERVAL_MS)
+        } else {
+          cancelPolling()
+          failItem(
+            itemId,
+            "Could not complete OTP request automatically. Open Live View or tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
           )
-          _state.update {
-            it.copy(
-              isBusy = false,
-              statusMessage = "Open Live Verification to finish entering email/details on X.",
-              lastError = "Supported signup form fields were not detected yet.",
-            )
-          }
         }
       }
     }
@@ -363,7 +601,6 @@ class BulkQueueController(
 
   fun submitOtpForActiveClient(context: Context, expectedItemId: String) {
     val current = _state.value
-    // Enforce strict OTP isolation: never apply an OTP to a mismatched client ID
     if (current.activeQueueItemId != expectedItemId) {
       _state.update {
         it.copy(otpErrorMessage = "Active client changed. Re-enter OTP for the selected client.")
@@ -376,17 +613,30 @@ class BulkQueueController(
       return
     }
     if (!AutomationInputValidator.isValidOtp(cleanedOtp)) {
-      _state.update { it.copy(otpErrorMessage = "Invalid OTP format. Check the code and retry.") }
+      _state.update {
+        it.copy(
+          activeOtpStatus = BulkOtpStatus.FAILED,
+          otpErrorMessage = "Invalid OTP format. Check the code and retry.",
+        )
+      }
       return
     }
     if (!networkChecker(context)) {
-      _state.update { it.copy(otpErrorMessage = "No internet connection. Check network and retry.") }
+      _state.update {
+        it.copy(
+          activeOtpStatus = BulkOtpStatus.FAILED,
+          otpErrorMessage = "No internet connection. Check network and retry.",
+        )
+      }
       return
     }
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
-        it.copy(otpErrorMessage = "Open Live Verification on X first so OTP can be submitted safely.")
+        it.copy(
+          activeOtpStatus = BulkOtpStatus.FAILED,
+          otpErrorMessage = "Open Live View on X first so OTP can be submitted safely.",
+        )
       }
       return
     }
@@ -417,7 +667,13 @@ class BulkQueueController(
       !result.isAllowedHost -> {
         scope.launch {
           repo.updateQueueItemState(itemId, otpStatus = BulkOtpStatus.FAILED, lastError = "Untrusted host.")
-          _state.update { it.copy(isBusy = false, otpErrorMessage = "Blocked submission outside X.") }
+          _state.update {
+            it.copy(
+              isBusy = false,
+              activeOtpStatus = BulkOtpStatus.FAILED,
+              otpErrorMessage = "Blocked submission outside X.",
+            )
+          }
         }
       }
       result.hasCaptchaChallenge -> {
@@ -431,6 +687,7 @@ class BulkQueueController(
           _state.update {
             it.copy(
               isBusy = false,
+              activeOtpStatus = BulkOtpStatus.PENDING,
               isCaptchaChallengeActive = true,
               otpErrorMessage = "Complete the CAPTCHA/verification on X Live View, then continue.",
             )
@@ -439,11 +696,12 @@ class BulkQueueController(
       }
       !result.filledOtp -> {
         scope.launch {
-          repo.updateQueueItemState(itemId, otpStatus = BulkOtpStatus.PENDING)
+          repo.updateQueueItemState(itemId, otpStatus = BulkOtpStatus.FAILED)
           _state.update {
             it.copy(
               isBusy = false,
-              otpErrorMessage = "OTP input field was not found yet. Check Live Verification.",
+              activeOtpStatus = BulkOtpStatus.FAILED,
+              otpErrorMessage = "OTP input field was not found yet. Open Live View or tap Retry OTP.",
             )
           }
         }
@@ -458,7 +716,8 @@ class BulkQueueController(
           _state.update {
             it.copy(
               isBusy = false,
-              otpErrorMessage = "OTP rejected or expired. Re-enter the latest code and retry.",
+              activeOtpStatus = BulkOtpStatus.FAILED,
+              otpErrorMessage = "Verification failed: ${result.pageErrorText}",
             )
           }
         }
@@ -477,9 +736,10 @@ class BulkQueueController(
           _state.update {
             it.copy(
               isBusy = false,
+              activeOtpStatus = BulkOtpStatus.VERIFIED,
               otpInput = "",
               otpErrorMessage = null,
-              statusMessage = "OTP submitted! Applying generated password & checking completion…",
+              statusMessage = "OTP Verified! Applying generated password & checking completion…",
             )
           }
           applyGeneratedPasswordAndCheck(itemId)
@@ -489,25 +749,7 @@ class BulkQueueController(
   }
 
   fun resendOtpForActiveClient(context: Context) {
-    if (!networkChecker(context)) {
-      _state.update { it.copy(resendStatusMessage = "No internet connection.") }
-      return
-    }
-    val webView = webViewController.webView
-    if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
-      _state.update { it.copy(resendStatusMessage = "Open Live Verification on X to resend OTP.") }
-      return
-    }
-    XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
-      _state.update {
-        it.copy(
-          activeOtpStatus = if (clicked) BulkOtpStatus.OTP_SENT else it.activeOtpStatus,
-          resendStatusMessage =
-            if (clicked) "Resend requested on X. Check the client's email inbox."
-            else "Resend button not visible right now. Open Live Verification on X.",
-        )
-      }
-    }
+    sendOtpForActiveClient(context = context, forceResend = true)
   }
 
   fun checkAndFinalizeActiveClient(context: Context) {
@@ -523,7 +765,7 @@ class BulkQueueController(
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
-        it.copy(lastError = "Open Live Verification on X to finish verification before completing.")
+        it.copy(lastError = "Open Live View on X to finish verification before completing.")
       }
       return
     }
@@ -574,11 +816,11 @@ class BulkQueueController(
               it.copy(
                 isBusy = false,
                 isCaptchaChallengeActive = true,
-                lastError = "Complete verification challenge in Live Verification.",
+                lastError = "Complete verification challenge in Live View.",
               )
             }
           }
-          result.pageErrorText.isNotBlank() -> failItem(itemId, result.pageErrorText)
+          result.pageErrorText.isNotBlank() -> failItem(itemId, result.pageErrorText, BulkOtpStatus.FAILED)
           else -> {
             _state.update {
               it.copy(
@@ -595,6 +837,7 @@ class BulkQueueController(
   private fun completeActiveItemAndAdvance(itemId: String) {
     val repo = bulkRepository ?: return
     val clientRepo = clientAccountRepository
+    cancelCooldownTimer()
     scope.launch {
       val entity = repo.getQueueItemEntity(itemId) ?: return@launch
       var detectedUsername: String? = null
@@ -657,10 +900,13 @@ class BulkQueueController(
       _state.update {
         it.copy(
           isBusy = false,
+          activeSendingOtp = false,
           isQueueRunning = false,
           activeQueueItemId = nextReady?.id,
           activeClientNumber = nextReady?.clientNumber ?: 0,
           activeEmail = nextReady?.email.orEmpty(),
+          activeOtpStatus = if (nextReady != null) BulkOtpStatus.NOT_STARTED else BulkOtpStatus.VERIFIED,
+          activeResendCooldownSeconds = 0,
           otpInput = "",
           otpErrorMessage = null,
           lastError = null,
@@ -668,7 +914,7 @@ class BulkQueueController(
           lastCompletedClientName = createdAccount?.clientName ?: entity.email,
           statusMessage =
             if (nextReady != null) {
-              "Client #${entity.clientNumber} completed! Next ready: Client #${nextReady.clientNumber} (${nextReady.email})."
+              "Client #${entity.clientNumber} completed! Next ready: Client #${nextReady.clientNumber} (${nextReady.email}). Tap Send OTP or Start."
             } else {
               "Client #${entity.clientNumber} completed! All queue clients are finished."
             },
@@ -677,22 +923,60 @@ class BulkQueueController(
     }
   }
 
-  private fun failItem(itemId: String, reason: String) {
+  private fun failItem(
+    itemId: String,
+    reason: String,
+    otpStatus: BulkOtpStatus = BulkOtpStatus.REQUEST_FAILED,
+  ) {
     val repo = bulkRepository ?: return
     scope.launch {
       repo.updateQueueItemState(
         itemId = itemId,
         queueStatus = BulkQueueStatus.FAILED,
+        otpStatus = otpStatus,
         lastError = reason,
       )
       _state.update {
         it.copy(
           isBusy = false,
+          activeSendingOtp = false,
           isQueueRunning = false,
+          activeOtpStatus = otpStatus,
           lastError = reason,
-          statusMessage = "Client #${it.activeClientNumber} failed. Review error or tap Retry.",
+          statusMessage = "Client #${it.activeClientNumber} failed. Tap Retry OTP or Retry Client.",
         )
       }
     }
+  }
+
+  private fun cancelPolling() {
+    isPollingActive = false
+    pollJob?.cancel()
+    pollJob = null
+  }
+
+  private fun startResendCooldown() {
+    cooldownJob?.cancel()
+    _state.update { it.copy(activeResendCooldownSeconds = RESEND_COOLDOWN_SECONDS) }
+    cooldownJob =
+      scope.launch {
+        for (sec in (RESEND_COOLDOWN_SECONDS - 1) downTo 0) {
+          delay(1_000L)
+          _state.update { it.copy(activeResendCooldownSeconds = sec) }
+        }
+      }
+  }
+
+  private fun cancelCooldownTimer() {
+    cooldownJob?.cancel()
+    cooldownJob = null
+  }
+
+  companion object {
+    private const val MAX_POLL_ATTEMPTS = 18
+    private const val POLL_INTERVAL_MS = 650L
+    private const val STEP_TRANSITION_DELAY_MS = 900L
+    private const val LOAD_TIMEOUT_MS = 18_000L
+    private const val RESEND_COOLDOWN_SECONDS = 30
   }
 }

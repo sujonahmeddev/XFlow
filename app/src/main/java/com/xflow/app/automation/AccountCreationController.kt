@@ -1350,7 +1350,18 @@ class AccountCreationController(
           )
         }
       }
-      result.looksCompleted && _state.value.hasVerifiedOtpInFlow -> completeAndSaveClient()
+      !result.otpVerifiedByServer -> {
+        _state.update {
+          it.copy(
+            stage = AccountCreationStage.VERIFICATION_REQUIRED,
+            otpStatus = BulkOtpStatus.PENDING,
+            singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
+            otpStatusMessage = "Code submitted; server verification is not confirmed. Continue in the official page.",
+            error = AccountCreationError.VerificationPending,
+            isBusy = false,
+          )
+        }
+      }
       else -> {
         _state.update {
           it.copy(

@@ -388,7 +388,7 @@ class SignupNavigationAndOtpFlowTest {
     assertFalse(controller.state.value.hasLoginRedirectError)
     assertEquals(SingleOtpUiStatus.SIGNUP_PAGE_LOADING, controller.state.value.singleOtpStatus)
 
-    // Success case: filledOtp = true with no error & no CAPTCHA
+    // Filling a code without server evidence must remain pending.
     controller.handleOtpSubmissionResult(
       AutomationInspectionResult(
         isAllowedHost = true,
@@ -396,7 +396,12 @@ class SignupNavigationAndOtpFlowTest {
         pageErrorText = "",
       ),
     )
-    assertEquals(SingleOtpUiStatus.OTP_VERIFIED, controller.state.value.singleOtpStatus)
+    assertEquals(SingleOtpUiStatus.WAITING_FOR_USER_ACTION, controller.state.value.singleOtpStatus)
+    assertEquals(BulkOtpStatus.PENDING, controller.state.value.otpStatus)
+    assertFalse(controller.state.value.hasVerifiedOtpInFlow)
+    controller.handleOtpSubmissionResult(
+      AutomationInspectionResult(isAllowedHost = true, filledOtp = true, otpVerifiedByServer = true),
+    )
     assertEquals(BulkOtpStatus.VERIFIED, controller.state.value.otpStatus)
     assertTrue(controller.state.value.hasVerifiedOtpInFlow)
   }
@@ -442,11 +447,12 @@ class SignupNavigationAndOtpFlowTest {
       assertEquals(0, repo.state.value.clients.size)
       assertNull(controller.state.value.createdClientId)
 
-      // Now simulate verified OTP -> then completion MUST save to Client Account Manager
+      // Only explicit server verification permits a subsequent completion.
       controller.handleOtpSubmissionResult(
         AutomationInspectionResult(
           isAllowedHost = true,
           filledOtp = true,
+          otpVerifiedByServer = true,
           pageErrorText = "",
         ),
       )

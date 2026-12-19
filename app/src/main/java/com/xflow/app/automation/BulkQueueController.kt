@@ -732,8 +732,15 @@ class BulkQueueController(
           }
         }
       }
-      result.looksCompleted || (hasVerifiedOtpForActiveItem && webViewController.isXSessionConnected()) -> {
-        completeActiveItemAndAdvance(itemId)
+      !result.otpVerifiedByServer -> {
+        scope.launch {
+          repo.updateQueueItemState(itemId, queueStatus = BulkQueueStatus.WAITING_OTP,
+            otpStatus = BulkOtpStatus.PENDING, lastError = "Server verification is not confirmed.")
+          _state.update {
+            it.copy(isBusy = false, activeOtpStatus = BulkOtpStatus.PENDING,
+              statusMessage = "Code submitted; server verification is not confirmed. Continue in the official page.")
+          }
+        }
       }
       else -> {
         hasVerifiedOtpForActiveItem = true
@@ -769,8 +776,8 @@ class BulkQueueController(
       _state.update { it.copy(lastError = "No internet connection. Try again.") }
       return
     }
-    if (webViewController.isXSessionConnected()) {
-      completeActiveItemAndAdvance(activeId)
+    if (!hasVerifiedOtpForActiveItem) {
+      _state.update { it.copy(lastError = "OTP verification has not been confirmed for this client.") }
       return
     }
     val webView = webViewController.webView
@@ -846,6 +853,10 @@ class BulkQueueController(
   }
 
   private fun completeActiveItemAndAdvance(itemId: String) {
+    if (!hasVerifiedOtpForActiveItem || _state.value.activeQueueItemId != itemId) {
+      _state.update { it.copy(isBusy = false, lastError = "Verification is not confirmed for the active client.") }
+      return
+    }
     val repo = bulkRepository ?: return
     val clientRepo = clientAccountRepository
     cancelCooldownTimer()

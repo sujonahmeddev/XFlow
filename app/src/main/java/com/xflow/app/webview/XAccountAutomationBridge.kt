@@ -36,6 +36,8 @@ data class AutomationInspectionResult(
   val hasResendButton: Boolean = false,
   val hasCaptchaChallenge: Boolean = false,
   val otpConfirmationDetected: Boolean = false,
+  // A visible code input or request confirmation is not server verification.
+  val otpVerifiedByServer: Boolean = false,
   val pageErrorText: String = "",
   val looksCompleted: Boolean = false,
 )
@@ -402,6 +404,7 @@ object XAccountAutomationBridge {
         hasResendButton = json.optBoolean("hasResendButton", false),
         hasCaptchaChallenge = json.optBoolean("hasCaptchaChallenge", false),
         otpConfirmationDetected = otpConfirm,
+        otpVerifiedByServer = json.optBoolean("otpVerifiedByServer", false),
         pageErrorText = json.optString("pageErrorText"),
         looksCompleted = looksCompleted,
       )

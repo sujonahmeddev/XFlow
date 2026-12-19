@@ -44,7 +44,7 @@ class FacebookNavigationTest {
     assertTrue(script.contains("captcha"))
     assertTrue(script.contains("quote\\\"test"))
     assertFalse(script.contains(".submit("))
-    assertFalse(script.contains(".click("))
+    assertTrue(script.contains("data.continueAfterFill"))
   }
 
   @Test fun legacyAutomationIsDisabled() {

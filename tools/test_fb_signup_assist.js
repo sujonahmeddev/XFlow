@@ -8,9 +8,10 @@ const end = source.indexOf('""".trimIndent()', start);
 assert(start >= 0 && end > start, 'signup script not found');
 const template = source.slice(start + 'return """'.length, end);
 const data = {first:'Jane', last:'Doe', email:'test@example.invalid', password:'test"pw', otp:'123456'};
-const script = template.replace('$data', JSON.stringify(data));
 
-function execute(host, path, challenge = false) {
+
+function execute(host, path, challenge = false, options = {}) {
+  const script = template.replace('$data', JSON.stringify({...data, continueAfterFill: !!options.continueAfterFill}));
   class Input {
     constructor() { this._value = ''; this.events = []; this.disabled = false; this.readOnly = false; this.type = 'text'; }
     set value(value) { this._value = value; }
@@ -20,6 +21,16 @@ function execute(host, path, challenge = false) {
   }
   const names = ['firstname', 'lastname', 'reg_email__', 'reg_passwd__', 'confirmation_code'];
   const fields = Object.fromEntries(names.map(name => [name, new Input()]));
+  let clickCount = 0;
+  const makeButton = () => ({disabled:false, innerText:'Next', getClientRects:() => [1], click:() => { clickCount++; }});
+  const buttons = Array.from({length: options.buttonCount ?? 1}, makeButton);
+  const form = {
+    querySelectorAll(selector) {
+      if (selector.startsWith('input[required]')) return options.missingRequired ? [{disabled:false, value:'', getClientRects:() => [1]}] : [];
+      return buttons;
+    },
+  };
+  Object.values(fields).forEach(field => { field.form = form; });
   const document = {
     querySelector() { return challenge ? {} : null; },
     querySelectorAll(selector) {
@@ -31,7 +42,7 @@ function execute(host, path, challenge = false) {
     location: {protocol:'https:', hostname:host, pathname:path}, document, HTMLInputElement:Input,
     Event: class { constructor(type) { this.type = type; } },
   };
-  return {result:JSON.parse(vm.runInNewContext(script, context)), fields};
+  return {result:JSON.parse(vm.runInNewContext(script, context)), fields, clickCount};
 }
 const valid = execute('m.facebook.com', '/reg/');
 assert.strictEqual(valid.result.status, 'filled');
@@ -43,7 +54,15 @@ for (const [host,path] of [['facebook.com.evil.invalid','/reg/'], ['m.facebook.c
   assert.strictEqual(blocked.result.status, 'blocked');
   assert(Object.values(blocked.fields).every(field => field.value === ''));
 }
-const challenged = execute('m.facebook.com', '/reg/', true);
+const continued = execute('m.facebook.com', '/reg/', false, {continueAfterFill:true});
+assert.strictEqual(continued.result.status, 'continued');
+assert.strictEqual(continued.clickCount, 1);
+for (const options of [{buttonCount: 2}, {buttonCount: 0}, {missingRequired: true}]) {
+  const ambiguous = execute('m.facebook.com', '/reg/', false, {...options, continueAfterFill:true});
+  assert.strictEqual(ambiguous.result.status, 'manual_required');
+  assert.strictEqual(ambiguous.clickCount, 0);
+}
+const challenged = execute('m.facebook.com', '/reg/', true, {continueAfterFill:true});
 assert.strictEqual(challenged.result.status, 'challenge');
 assert(Object.values(challenged.fields).every(field => field.value === ''));
 console.log('Facebook signup script: synthetic fill, domain/path, and challenge checks passed.');

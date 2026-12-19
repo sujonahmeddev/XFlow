@@ -25,7 +25,7 @@ import com.xflow.app.R
 
 /** Values are deliberately not rememberSaveable: credentials are not persisted with instance state. */
 @Composable
-fun FacebookSignupAssistDialog(onDismiss: () -> Unit, onFill: (String, String, String, String, String) -> Unit) {
+fun FacebookSignupAssistDialog(onDismiss: () -> Unit, onFill: (String, String, String, String, String, Boolean) -> Unit) {
   var first by remember { mutableStateOf("") }
   var last by remember { mutableStateOf("") }
   var email by remember { mutableStateOf("") }
@@ -44,7 +44,12 @@ fun FacebookSignupAssistDialog(onDismiss: () -> Unit, onFill: (String, String, S
         OutlinedTextField(otp, { otp = it }, label = { Text(stringResource(R.string.facebook_assist_otp)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
       }
     },
-    confirmButton = { Button(onClick = { onFill(first, last, email, password, otp); onDismiss() }) { Text(stringResource(R.string.facebook_assist_fill)) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    confirmButton = { Button(onClick = { onFill(first, last, email, password, otp, true); onDismiss() }) { Text(stringResource(R.string.facebook_assist_continue)) } },
+    dismissButton = {
+      androidx.compose.foundation.layout.Row {
+        TextButton(onClick = { onFill(first, last, email, password, otp, false); onDismiss() }) { Text(stringResource(R.string.facebook_assist_fill)) }
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+      }
+    },
   )
 }

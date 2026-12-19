@@ -710,8 +710,8 @@ fun XFlowApp(viewModel: XFlowViewModel) {
     if (showSignupAssist) {
       FacebookSignupAssistDialog(
         onDismiss = { showSignupAssist = false },
-        onFill = { first, last, email, password, otp ->
-          FacebookSignupAssist.fill(webViewController.webView, first, last, email, password, otp) { result ->
+        onFill = { first, last, email, password, otp, continueAfterFill ->
+          FacebookSignupAssist.fill(webViewController.webView, first, last, email, password, otp, continueAfterFill) { result ->
             android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show()
           }
         },

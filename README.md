@@ -10,7 +10,7 @@ FBFlow is an Android WebView client for Facebook, adapted from XFlow. It uses Ko
 
 ## Important limitations
 
-- X signup/OTP automation and bulk-creation entry points remain disabled. An experimental single-account form assistant fills selected fields on supported Facebook registration pages after user action; it does not submit forms, verify OTP, create accounts automatically, or process bulk queues. Facebook pages and real-device behavior have not been verified.
+- X signup/OTP automation and bulk-creation entry points remain disabled. An experimental single-account form assistant fills selected fields on supported Facebook registration pages after user action; it can optionally submit a single recognized step, but does not verify OTP, complete full signup automatically, or process bulk queues. Facebook pages and real-device behavior have not been verified.
 - Existing XFlow account records, usernames and sessions are not Facebook accounts. Review or replace them before use. The application ID and local storage names remain unchanged to allow upgrades; old data is not deleted.
 - Client profile setup information is stored locally and is not automatically applied to Facebook. Exported CSV/XLSX files can contain plaintext passwords.
 - Facebook may change its web pages, block embedded browsers or require verification; the 2FA page may redirect to a different location.

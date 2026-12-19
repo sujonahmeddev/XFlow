@@ -11,13 +11,14 @@
     <string name="client_export_cookie_hint">Paste the cookie yourself. Blank keeps the saved value; cookies may expire.</string>
 
     <string name="facebook_assist_title">Fill signup fields</string>
-    <string name="facebook_assist_explanation">Experimental: fills supported fields on Facebook’s registration page. Review and submit there. OTP and account creation are not verified by this tool. Complete any challenges yourself.</string>
+    <string name="facebook_assist_explanation">Experimental: fill supported fields, then optionally submit one recognized step. Check your details first. OTP and account creation are not verified. Complete challenges yourself.</string>
     <string name="facebook_assist_first">First name</string>
     <string name="facebook_assist_last">Last name</string>
     <string name="facebook_assist_email">Email</string>
     <string name="facebook_assist_password">Password</string>
     <string name="facebook_assist_otp">OTP (optional)</string>
-    <string name="facebook_assist_fill">Fill fields</string>
+    <string name="facebook_assist_fill">Fill only</string>
+    <string name="facebook_assist_continue">Fill and continue</string>
 
     <!-- Header & Navigation -->
     <string name="cd_x_logo">FBFlow logo</string>

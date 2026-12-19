@@ -6,7 +6,8 @@ import org.json.JSONObject
 
 /**
  * Experimental, explicit-user-action form filling. Never claims an account or OTP is verified.
- * It does not submit a form, bypass challenges, or operate outside Facebook registration pages.
+ * Optional continuation only clicks a recognized action in the filled form after explicit user action.
+ * It never bypasses challenges or operates outside Facebook registration pages.
  */
 object FacebookSignupAssist {
   fun isRegistrationUrl(url: String?): Boolean {
@@ -20,9 +21,9 @@ object FacebookSignupAssist {
   }
 
   /** The URL is checked again inside JS to guard against navigation between check and execution. */
-  internal fun buildFillScript(first: String, last: String, email: String, password: String, otp: String): String {
+  internal fun buildFillScript(first: String, last: String, email: String, password: String, otp: String, continueAfterFill: Boolean = false): String {
     val data = JSONObject().put("first", first).put("last", last).put("email", email)
-      .put("password", password).put("otp", otp).toString()
+      .put("password", password).put("otp", otp).put("continueAfterFill", continueAfterFill).toString()
     return """
       (function() {
         var h = String(location.hostname || '').toLowerCase();
@@ -38,6 +39,7 @@ object FacebookSignupAssist {
           otp: ['input[name="code"]','input[name="confirmation_code"]','input[autocomplete="one-time-code"]']
         };
         var filled = [];
+        var forms = [];
         Object.keys(fields).forEach(function(key) {
           if (!data[key]) return;
           fields[key].forEach(function(selector) {
@@ -48,15 +50,34 @@ object FacebookSignupAssist {
               el.dispatchEvent(new Event('input', {bubbles:true}));
               el.dispatchEvent(new Event('change', {bubbles:true}));
               if (filled.indexOf(key) < 0) filled.push(key);
+              if (el.form && forms.indexOf(el.form) < 0) forms.push(el.form);
             });
           });
         });
-        return JSON.stringify({status: filled.length ? 'filled' : 'no_supported_fields', fields: filled});
+        if (!filled.length) return JSON.stringify({status:'no_supported_fields', fields:filled});
+        if (data.continueAfterFill) {
+          if (forms.length !== 1) return JSON.stringify({status:'manual_required', fields:filled});
+          var form = forms[0];
+          var required = Array.prototype.slice.call(form.querySelectorAll('input[required], select[required]'));
+          if (required.some(function(el) { return !el.disabled && el.getClientRects().length && !el.value; }))
+            return JSON.stringify({status:'manual_required', fields:filled});
+          var labels = ['next','continue','sign up','signup','submit','confirm','send code'];
+          var candidates = Array.prototype.slice.call(form.querySelectorAll('button, input[type="submit"]'))
+            .filter(function(el) {
+              if (el.disabled || !el.getClientRects().length) return false;
+              var label = String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim().toLowerCase();
+              return labels.indexOf(label) !== -1;
+            });
+          if (candidates.length !== 1) return JSON.stringify({status:'manual_required', fields:filled});
+          candidates[0].click();
+          return JSON.stringify({status:'continued', fields:filled});
+        }
+        return JSON.stringify({status:'filled', fields:filled});
       })();
     """.trimIndent()
   }
 
-  fun fill(webView: WebView?, first: String, last: String, email: String, password: String, otp: String, onResult: (String) -> Unit) {
+  fun fill(webView: WebView?, first: String, last: String, email: String, password: String, otp: String, continueAfterFill: Boolean = false, onResult: (String) -> Unit) {
     if (webView == null || !isRegistrationUrl(webView.url)) {
       onResult("Open Facebook's registration page first.")
       return
@@ -67,7 +88,7 @@ object FacebookSignupAssist {
     }
     val sourceUrl = webView.url
     try {
-      webView.evaluateJavascript(buildFillScript(first, last, email, password, otp)) { raw ->
+      webView.evaluateJavascript(buildFillScript(first, last, email, password, otp, continueAfterFill)) { raw ->
         if (webView.url != sourceUrl) {
           onResult("Page changed; inspect it before trying again.")
           return@evaluateJavascript
@@ -78,6 +99,8 @@ object FacebookSignupAssist {
         }.getOrNull()
         onResult(when (result?.optString("status")) {
           "filled" -> "Supported fields filled. Review and submit on Facebook; verification is not confirmed."
+          "continued" -> "Fields filled and one step submitted. Wait for Facebook; verification is not confirmed."
+          "manual_required" -> "Fields filled, but the next action or required fields are ambiguous. Continue manually."
           "challenge" -> "Verification challenge detected. Complete it on Facebook."
           "blocked" -> "Blocked outside the official Facebook registration page."
           else -> "No supported registration fields found on this page."

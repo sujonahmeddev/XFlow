@@ -3,6 +3,7 @@ package com.xflow.app
 import com.xflow.app.data.ClientAccountRepository
 import com.xflow.app.data.UsernameNormalizer
 import com.xflow.app.data.UsernameValidationResult
+import com.xflow.app.webview.FacebookSignupAssist
 import com.xflow.app.webview.XAccountAutomationBridge
 import com.xflow.app.webview.XFlowUrls
 import org.junit.Assert.*
@@ -29,6 +30,21 @@ class FacebookNavigationTest {
     assertEquals(UsernameValidationResult.Valid("123456789"), UsernameNormalizer.validate("123456789"))
     assertEquals("https://m.facebook.com/profile.php?id=123456789", UsernameNormalizer.toProfileUrl("123456789"))
     assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("jane.doe"))
+  }
+
+  @Test fun signupAssistOnlyTargetsOfficialRegistration() {
+    assertTrue(FacebookSignupAssist.isRegistrationUrl("https://m.facebook.com/reg/"))
+    assertTrue(FacebookSignupAssist.isRegistrationUrl("https://www.facebook.com/reg/step"))
+    assertFalse(FacebookSignupAssist.isRegistrationUrl("http://facebook.com/reg/"))
+    assertFalse(FacebookSignupAssist.isRegistrationUrl("https://facebook.com.evil.example/reg/"))
+    assertFalse(FacebookSignupAssist.isRegistrationUrl("https://facebook.com/login/"))
+    assertFalse(FacebookSignupAssist.isRegistrationUrl("javascript:alert(1)"))
+    val script = FacebookSignupAssist.buildFillScript("Jane", "Doe", "j@example.com", "quote\"test", "123456")
+    assertTrue(script.contains("location.protocol"))
+    assertTrue(script.contains("captcha"))
+    assertTrue(script.contains("quote\\\"test"))
+    assertFalse(script.contains(".submit("))
+    assertFalse(script.contains(".click("))
   }
 
   @Test fun legacyAutomationIsDisabled() {

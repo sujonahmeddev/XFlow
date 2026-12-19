@@ -46,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +86,7 @@ import com.xflow.app.screens.ClientProfileSetupScreen
 import com.xflow.app.screens.ClientTwoFactorSetupScreen
 import com.xflow.app.screens.DefaultPasswordDialog
 import com.xflow.app.screens.ExportPreviewScreen
+import com.xflow.app.screens.FacebookSignupAssistDialog
 import com.xflow.app.screens.HomeScreen
 import com.xflow.app.screens.ImportPreviewScreen
 import com.xflow.app.screens.PasswordGeneratorScreen
@@ -100,6 +104,7 @@ import com.xflow.app.ui.theme.SecondarySurfaceDark
 import com.xflow.app.ui.theme.SecondaryTextGray
 import com.xflow.app.ui.theme.SuccessGreen
 import com.xflow.app.ui.theme.XFlowTheme
+import com.xflow.app.webview.FacebookSignupAssist
 import com.xflow.app.webview.XFlowUrls
 import com.xflow.app.webview.XWebViewContainer
 import com.xflow.app.webview.XWebViewProcessManager
@@ -155,6 +160,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
   val activity = context as? Activity
   val lifecycleOwner = LocalLifecycleOwner.current
   val webViewController = viewModel.webViewController
+  var showSignupAssist by remember { mutableStateOf(false) }
 
   DisposableEffect(lifecycleOwner, viewModel) {
     val observer = LifecycleEventObserver { _, event ->
@@ -199,6 +205,13 @@ fun XFlowApp(viewModel: XFlowViewModel) {
           onRecreateRequested = { webViewController.recoverFromCrash() },
           modifier = Modifier.fillMaxSize(),
         )
+
+        if (FacebookSignupAssist.isRegistrationUrl(webViewController.currentUrl)) {
+          OutlinedButton(
+            onClick = { showSignupAssist = true },
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).testTag("facebook_signup_assist_button"),
+          ) { Text(stringResource(R.string.facebook_assist_title)) }
+        }
 
         when (uiState.currentTab) {
           XFlowTab.HOME -> HomeScreen()
@@ -690,6 +703,17 @@ fun XFlowApp(viewModel: XFlowViewModel) {
         onBack = { viewModel.closeClientEditor() },
         onSaveClient = { name, handle, email, notes, password, cookie ->
           viewModel.saveClient(name, handle, email, notes, context, password, cookie)
+        },
+      )
+    }
+
+    if (showSignupAssist) {
+      FacebookSignupAssistDialog(
+        onDismiss = { showSignupAssist = false },
+        onFill = { first, last, email, password, otp ->
+          FacebookSignupAssist.fill(webViewController.webView, first, last, email, password, otp) { result ->
+            android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show()
+          }
         },
       )
     }

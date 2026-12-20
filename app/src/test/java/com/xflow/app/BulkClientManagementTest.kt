@@ -121,16 +121,16 @@ class BulkClientManagementTest {
   }
 
   @Test
-  fun spreadsheetCodec_csvImport_classifiesValidDuplicateAndInvalidEmails() {
+  fun spreadsheetCodec_csvImport_classifiesValidDuplicateAndInvalidPhoneNumbers() {
     val csv =
       """
-      Client Email
-      alpha@example.com
-      beta@example.com
-      alpha@example.com
-      existing@example.com
-      not-an-email
-      gamma@example.com
+      Phone Number
+      +8801712345678
+      +8801812345679
+      +8801712345678
+      +8801912345680
+      not-a-number
+      01612345681
       """.trimIndent()
 
     val result =
@@ -138,7 +138,7 @@ class BulkClientManagementTest {
         inputStream = ByteArrayInputStream(csv.toByteArray(Charsets.UTF_8)),
         fileName = "clients.csv",
         format = BulkSheetFormat.CSV,
-        existingEmails = setOf("existing@example.com"),
+        existingEmails = setOf("+8801912345680"),
       ) as ImportParseResult.Success
 
     assertTrue(result.skippedHeader)
@@ -152,11 +152,11 @@ class BulkClientManagementTest {
   }
 
   @Test
-  fun spreadsheetCodec_xlsxExportAndCsvFormulaDefense_roundTripsColumnsCorrectly() {
+  fun spreadsheetCodec_xlsxExportAndCsvFormulaDefense_exportsUidPasswordFullCookie() {
     val exportRows =
       listOf(
-        ExportRow("1", "Alex Carter", "alexcarter", "Kx@7pL#29-19", "alex@example.com"),
-        ExportRow("2", "Jordan Brooks", "=evil", "Mq!4tZ$81-19", "jordan@example.com"),
+        ExportRow("1", "Alex Carter", "100091234567890", "Kx@7pL#29-19", "c_user=100091234567890; xs=abc123"),
+        ExportRow("2", "Jordan Brooks", "=evil", "Mq!4tZ$81-19", "c_user=100099999999999; xs=xyz789"),
       )
 
     val xlsxBytes = BulkSpreadsheetCodec.encodeXlsxBytes(exportRows)
@@ -170,17 +170,17 @@ class BulkClientManagementTest {
         existingEmails = emptySet(),
       ) as ImportParseResult.Success
 
-    // Header row in Column A is "Username", data rows are alexcarter and neutralized '=evil
-    assertEquals("alexcarter", reparsed.rows[1].rawEmail)
+    // Header row in Column A is "UID", data rows are UID and neutralized '=evil
+    assertEquals("100091234567890", reparsed.rows[1].rawEmail)
     assertTrue(reparsed.rows[2].rawEmail.startsWith("'="))
 
     val csvText = String(BulkSpreadsheetCodec.encodeCsvBytes(exportRows), Charsets.UTF_8)
-    assertTrue(csvText.startsWith("Username,Password,Email"))
-    assertTrue(csvText.contains("alexcarter,Kx@7pL#29-19,alex@example.com"))
-    assertTrue(csvText.contains("'=evil,Mq!4tZ\$81-19,jordan@example.com"))
+    assertTrue(csvText.startsWith("UID,Password,Full Cookie"))
+    assertTrue(csvText.contains("100091234567890,Kx@7pL#29-19,c_user=100091234567890; xs=abc123"))
+    assertTrue(csvText.contains("'=evil,Mq!4tZ\$81-19,c_user=100099999999999; xs=xyz789"))
 
     val singleName = BulkSpreadsheetCodec.buildExportFilename(BulkSheetFormat.XLSX, ExportMode.SINGLE, "@alex_dev")
-    assertTrue(singleName.startsWith("xflow_client_alex_dev_") && singleName.endsWith(".xlsx"))
+    assertTrue(singleName.startsWith("fbflow_client_alex_dev_") && singleName.endsWith(".xlsx"))
   }
 
   @Test
@@ -233,17 +233,22 @@ class BulkClientManagementTest {
     val meta1 = bulkRepo.clientMetaMapFlow.first()["client-id-1"]!!
     assertEquals(SetupCompletionStatus.COMPLETE, meta1.twoFactorSetupStatus)
 
-    // Export builds only linked/created clients with matching row-by-row password & email
+    // Export builds only linked/created clients with matching row-by-row UID, password & encrypted full cookie
+    bulkRepo.saveClientSessionCredentials("client-id-1", "1000111222333", "c_user=1000111222333; xs=token1")
+    bulkRepo.saveClientSessionCredentials("client-id-2", "1000444555666", "c_user=1000444555666; xs=token2")
     val clients =
       listOf(
-        ClientAccount("client-id-1", "Client 1", "client1", "client1@example.com", processSlot = 1, webviewDataSuffix = "xflow_client_1"),
-        ClientAccount("client-id-2", "Client 2", "client2", "client2@example.com", processSlot = 2, webviewDataSuffix = "xflow_client_2"),
+        ClientAccount("client-id-1", "Client 1", "client1", "+8801711111111", processSlot = 1, webviewDataSuffix = "xflow_client_1"),
+        ClientAccount("client-id-2", "Client 2", "client2", "+8801722222222", processSlot = 2, webviewDataSuffix = "xflow_client_2"),
       )
     val exportRows = bulkRepo.buildExportRows(clients, targetIds = null)
     assertEquals(2, exportRows.size)
+    assertEquals("1000111222333", exportRows[0].uid)
     assertEquals(passwords[0], exportRows[0].password)
-    assertEquals("client1@example.com", exportRows[0].email)
+    assertEquals("c_user=1000111222333; xs=token1", exportRows[0].fullCookie)
+    assertEquals("1000444555666", exportRows[1].uid)
     assertEquals(passwords[1], exportRows[1].password)
+    assertEquals("c_user=1000444555666; xs=token2", exportRows[1].fullCookie)
   }
 
   private fun waitForMainCondition(
@@ -292,7 +297,7 @@ class BulkClientManagementTest {
     composeTestRule.onNodeWithTag("bulk_import_screen").assertIsDisplayed()
     composeTestRule.onNodeWithTag("bulk_import_paste_input")
       .performScrollTo()
-      .performTextInput("one@example.com\ntwo@example.com\ninvalid-email\none@example.com")
+      .performTextInput("+8801712345678\n+8801812345679\ninvalid-number\n+8801712345678")
     composeTestRule.onNodeWithTag("bulk_import_paste_button").performScrollTo().performClick()
     waitForMainCondition(
       description = {

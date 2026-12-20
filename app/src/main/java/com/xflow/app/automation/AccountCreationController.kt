@@ -103,11 +103,12 @@ class AccountCreationController(
   }
 
   fun onEmailChanged(value: String) {
-    val trimmedNew = value.trim()
+    val normalizedNew = AutomationInputValidator.normalizePhoneNumber(value)
     _state.update { current ->
-      val emailChanged = !trimmedNew.equals(current.otpSentForEmail, ignoreCase = true)
+      val normalizedPrev = AutomationInputValidator.normalizePhoneNumber(current.otpSentForEmail)
+      val phoneChanged = normalizedNew != normalizedPrev
       val resetOtp =
-        emailChanged &&
+        phoneChanged &&
           current.otpSentForEmail.isNotBlank() &&
           current.otpStatus != BulkOtpStatus.VERIFIED
       if (resetOtp) {
@@ -244,7 +245,7 @@ class AccountCreationController(
           if (it.error == AccountCreationError.LoginPageDetected ||
             it.error == AccountCreationError.SignupPageUnavailable
           ) null else it.error,
-        statusMessage = "Opening official X signup page…",
+        statusMessage = "Opening official Facebook signup page…",
       )
     }
     webViewController.loadUrl(
@@ -279,8 +280,8 @@ class AccountCreationController(
    */
   fun sendOtpRequest(context: Context, forceResend: Boolean = false) {
     val current = _state.value
-    val trimmedEmail = current.email.trim()
-    if (trimmedEmail.isEmpty()) {
+    val rawPhone = current.email.trim()
+    if (rawPhone.isEmpty()) {
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
@@ -292,7 +293,7 @@ class AccountCreationController(
       }
       return
     }
-    if (!AutomationInputValidator.isValidEmail(trimmedEmail)) {
+    if (!AutomationInputValidator.isValidPhoneNumber(rawPhone)) {
       _state.update {
         it.copy(
           stage = AccountCreationStage.ERROR,
@@ -304,11 +305,13 @@ class AccountCreationController(
       }
       return
     }
+    val trimmedEmail = AutomationInputValidator.normalizePhoneNumber(rawPhone)
 
-    // Duplicate email prevention against Client Account Manager
+    // Duplicate phone number prevention against Client Account Manager
     val duplicateExists =
       clientAccountRepository?.state?.value?.clients?.any {
-        it.email.equals(trimmedEmail, ignoreCase = true)
+        val existingNorm = AutomationInputValidator.normalizePhoneNumber(it.email)
+        existingNorm.isNotEmpty() && existingNorm == trimmedEmail
       } == true
     if (duplicateExists) {
       _state.update {
@@ -323,13 +326,13 @@ class AccountCreationController(
       return
     }
 
-    // Duplicate OTP request guard for the exact same email
+    // Duplicate OTP request guard for the exact same phone number
     if (current.otpSending || isPollingActive) {
       return
     }
     if (
       !forceResend &&
-        current.otpSentForEmail.equals(trimmedEmail, ignoreCase = true) &&
+        AutomationInputValidator.normalizePhoneNumber(current.otpSentForEmail) == trimmedEmail &&
         (current.otpStatus == BulkOtpStatus.OTP_SENT ||
           current.otpStatus == BulkOtpStatus.PENDING)
     ) {
@@ -391,7 +394,7 @@ class AccountCreationController(
         stage = AccountCreationStage.OPENING_SIGNUP,
         generatedPassword = passwordToUse,
         otpStatus = BulkOtpStatus.SENDING_OTP,
-        otpStatusMessage = "Sending OTP request via X signup for $trimmedEmail…",
+        otpStatusMessage = "Sending OTP request via Facebook signup for $trimmedEmail…",
         otpSending = true,
         createdClientId = null,
         createdClientName = null,
@@ -401,7 +404,7 @@ class AccountCreationController(
         isBusy = true,
         isVerificationChallengeActive = false,
         filledFieldsSummary = emptyList(),
-        statusMessage = "Loading official X signup form…",
+        statusMessage = "Loading official Facebook signup form…",
       )
     }
 
@@ -418,12 +421,9 @@ class AccountCreationController(
     }
 
     val currentUrl = webView.url.orEmpty()
-    if (
-      XAccountAutomationBridge.isTrustedAccountHost(currentUrl) &&
-        currentUrl.contains("/i/flow/signup", ignoreCase = true)
-    ) {
+    if (XAccountAutomationBridge.isOfficialSignupUrl(currentUrl)) {
       if (forceResend) {
-        // If already on the OTP step, try X's resend control first before falling back to full form flow
+        // If already on the OTP step, try Facebook's resend control first before falling back to full form flow
         XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
           if (clicked) {
             isPollingActive = false
@@ -436,7 +436,7 @@ class AccountCreationController(
                 otpSending = false,
                 isBusy = false,
                 error = null,
-                otpStatusMessage = "OTP resend requested for $trimmedEmail. Check your email inbox.",
+                otpStatusMessage = "OTP resend requested for $trimmedEmail. Check your SMS messages.",
               )
             }
           } else {
@@ -489,7 +489,7 @@ class AccountCreationController(
             isSignupPageReady = false,
             hasLoginRedirectError = false,
             singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
-            navigationErrorMessage = "Unexpected page outside official X domain. Tap Open Signup Page.",
+            navigationErrorMessage = "Unexpected page outside official Facebook domain. Tap Open Signup Page.",
             error = AccountCreationError.SignupPageUnavailable,
           )
         }
@@ -515,8 +515,8 @@ class AccountCreationController(
           singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
           detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
           isSignupPageReady = false,
-          otpStatusMessage = "Unexpected destination outside official X domain.",
-          navigationErrorMessage = "Unexpected destination outside official X domain.",
+          otpStatusMessage = "Unexpected destination outside official Facebook domain.",
+          navigationErrorMessage = "Unexpected destination outside official Facebook domain.",
           error = AccountCreationError.CreationFailed("Unexpected destination host."),
           isBusy = false,
           otpSending = false,
@@ -583,8 +583,8 @@ class AccountCreationController(
         detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
         isSignupPageReady = false,
         isWebViewPageLoading = false,
-        navigationErrorMessage = "Could not load X signup page ($detail). Tap Retry Navigation.",
-        otpStatusMessage = "Could not load X signup page ($detail). Tap Retry Navigation.",
+        navigationErrorMessage = "Could not load Facebook signup page ($detail). Tap Retry Navigation.",
+        otpStatusMessage = "Could not load Facebook signup page ($detail). Tap Retry Navigation.",
         error = AccountCreationError.NetworkError,
         isBusy = false,
         otpSending = false,
@@ -602,17 +602,17 @@ class AccountCreationController(
           detectedPageState = XSignupPageState.UNSUPPORTED_PAGE,
           isSignupPageReady = false,
           singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
-          navigationErrorMessage = "Current page is outside official X. Tap Open Signup Page.",
+          navigationErrorMessage = "Current page is outside official Facebook. Tap Open Signup Page.",
         )
       }
       return
     }
     val snapshot = _state.value
-    if (prepareForm && snapshot.email.isNotBlank() && AutomationInputValidator.isValidEmail(snapshot.email)) {
+    if (prepareForm && snapshot.email.isNotBlank() && AutomationInputValidator.isValidPhoneNumber(snapshot.email)) {
       XAccountAutomationBridge.runPrepareSignupForm(
         webView = webView,
         profile = snapshot.profileDraft,
-        email = snapshot.email,
+        email = AutomationInputValidator.normalizePhoneNumber(snapshot.email),
       ) { result ->
         applyInspectionResult(result)
       }
@@ -632,7 +632,7 @@ class AccountCreationController(
           isSignupPageReady = false,
           hasLoginRedirectError = false,
           singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
-          navigationErrorMessage = "Page is not on official X. Tap Open Signup Page.",
+          navigationErrorMessage = "Page is not on official Facebook. Tap Open Signup Page.",
           error = AccountCreationError.SignupPageUnavailable,
         )
       }
@@ -641,9 +641,10 @@ class AccountCreationController(
 
     val filled = buildList {
       if (result.filledName) add("Name")
-      if (result.filledEmail) add("Email")
+      if (result.filledPhone || result.filledEmail) add("Phone Number")
       if (result.filledUsername) add("Username")
       if (result.filledBirthDate) add("Birth Date")
+      if (result.filledGender) add("Gender")
     }
 
     when (result.detectedPageState) {
@@ -656,7 +657,7 @@ class AccountCreationController(
             isWebViewPageLoading = true,
             singleOtpStatus =
               if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.SIGNUP_PAGE_LOADING,
-            statusMessage = "Loading official X signup page…",
+            statusMessage = "Loading official Facebook signup page…",
           )
         }
       }
@@ -672,9 +673,9 @@ class AccountCreationController(
             singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             otpStatus = if (it.hasVerifiedOtpInFlow) it.otpStatus else BulkOtpStatus.REQUEST_FAILED,
             navigationErrorMessage =
-              "X opened the Login Page (phone/Google/Apple/email-or-username) instead of the Signup Page. Tap Retry Navigation or Open Signup Page.",
+              "Facebook opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.",
             otpStatusMessage =
-              "Login Page detected — not a Signup Form. Navigate to the official X Signup Page first.",
+              "Login Page detected — not a Signup Form. Navigate to the official Facebook Signup Page first.",
             error = AccountCreationError.LoginPageDetected,
             statusMessage = "Login Page detected instead of Signup Page. Retry Navigation.",
           )
@@ -697,7 +698,7 @@ class AccountCreationController(
               if (it.error == AccountCreationError.LoginPageDetected ||
                 it.error == AccountCreationError.SignupPageUnavailable
               ) null else it.error,
-            statusMessage = "Official X Signup Entry Page ready. Tap 'Create account' on X to continue.",
+            statusMessage = "Official Facebook Signup Entry Page ready. Tap 'Create new account' on Facebook to continue.",
           )
         }
       }
@@ -721,9 +722,9 @@ class AccountCreationController(
               ) null else it.error,
             statusMessage =
               if (filled.isNotEmpty()) {
-                "Prepared ${filled.joinToString(", ")} on X's official signup form. Review & continue on X."
+                "Prepared ${filled.joinToString(", ")} on Facebook's official signup form. Review & continue on Facebook."
               } else {
-                "Create Account Form detected. Review your details and continue on X."
+                "Create Account Form detected. Review your details and continue on Facebook."
               },
           )
         }
@@ -741,14 +742,14 @@ class AccountCreationController(
             isCaptchaChallengeDetected = result.hasCaptchaChallenge,
             singleOtpStatus =
               if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
-            statusMessage = "Email Verification Page detected. Complete X's verification action to receive the code.",
+            statusMessage = "Phone Verification Page detected. Complete Facebook's SMS verification action to receive the code.",
             otpStatusMessage =
-              "Confirm email verification on X first. Do not enter OTP until X requests the code.",
+              "Confirm mobile verification on Facebook first. Do not enter OTP until Facebook requests the code.",
           )
         }
       }
       XSignupPageState.OTP_VERIFICATION_PAGE -> {
-        val targetEmail = _state.value.email.trim()
+        val targetPhone = AutomationInputValidator.normalizePhoneNumber(_state.value.email)
         _state.update {
           it.copy(
             stage =
@@ -762,7 +763,7 @@ class AccountCreationController(
             isWebViewPageLoading = false,
             navigationErrorMessage = "",
             isCaptchaChallengeDetected = result.hasCaptchaChallenge,
-            otpSentForEmail = if (result.otpConfirmationDetected) targetEmail else it.otpSentForEmail,
+            otpSentForEmail = if (result.otpConfirmationDetected) targetPhone else it.otpSentForEmail,
             otpStatus =
               when {
                 it.hasVerifiedOtpInFlow -> BulkOtpStatus.VERIFIED
@@ -773,9 +774,9 @@ class AccountCreationController(
               if (it.hasVerifiedOtpInFlow) SingleOtpUiStatus.OTP_VERIFIED else SingleOtpUiStatus.WAITING_FOR_OTP,
             otpStatusMessage =
               if (result.otpConfirmationDetected) {
-                "X confirmed verification email sent to $targetEmail. Enter the 6-digit OTP below."
+                "Facebook confirmed SMS verification sent to $targetPhone. Enter the OTP below."
               } else {
-                "OTP input detected on X. Enter the 6-digit code from your email and tap Verify & Continue."
+                "OTP input detected on Facebook. Enter the code from your SMS and tap Verify & Continue."
               },
             error =
               if (it.error == AccountCreationError.LoginPageDetected ||
@@ -795,9 +796,9 @@ class AccountCreationController(
               isWebViewPageLoading = false,
               isSignupPageReady = false,
               statusMessage =
-                "Existing X session detected — account was NOT saved because new signup & OTP verification were not completed in this flow.",
+                "Existing Facebook session detected — account was NOT saved because new signup & OTP verification were not completed in this flow.",
               navigationErrorMessage =
-                "Sign out of the existing X session in Live View first, then tap Open Signup Page to create a new account.",
+                "Sign out of the existing Facebook session in Live View first, then tap Open Signup Page to create a new account.",
             )
           }
         }
@@ -813,7 +814,7 @@ class AccountCreationController(
             singleOtpStatus =
               if (it.hasVerifiedOtpInFlow) it.singleOtpStatus else SingleOtpUiStatus.VERIFICATION_FAILED,
             navigationErrorMessage =
-              "Current page is not recognized as the official X signup flow. Tap Open Signup Page or Retry Navigation.",
+              "Current page is not recognized as the official Facebook signup flow. Tap Open Signup Page or Retry Navigation.",
             error = AccountCreationError.SignupPageUnavailable,
           )
         }
@@ -868,7 +869,7 @@ class AccountCreationController(
           otpStatus = BulkOtpStatus.FAILED,
           singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
           error = AccountCreationError.FormElementNotFound,
-          otpStatusMessage = "Open Live View on X first so OTP can be submitted safely.",
+          otpStatusMessage = "Open Live View on Facebook first so OTP can be submitted safely.",
           isBusy = false,
         )
       }
@@ -881,7 +882,7 @@ class AccountCreationController(
         stage = AccountCreationStage.VERIFYING_OTP,
         otpStatus = BulkOtpStatus.VERIFYING,
         singleOtpStatus = SingleOtpUiStatus.VERIFYING_OTP,
-        otpStatusMessage = "Verifying OTP with X…",
+        otpStatusMessage = "Verifying OTP with Facebook…",
         error = null,
         otpError = false,
         isBusy = true,
@@ -988,7 +989,7 @@ class AccountCreationController(
           }
         }
         result.detectedPageState == XSignupPageState.LOGIN_PAGE -> {
-          // Do not auto-proceed while on X Login Page
+          // Do not auto-proceed while on Facebook Login Page
         }
         result.hasOtpField || result.otpConfirmationDetected -> {
           // State already updated by applyInspectionResult
@@ -1035,7 +1036,7 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
-              otpStatusMessage = "X signup page timed out while loading. Check connection and tap Retry OTP.",
+              otpStatusMessage = "Facebook signup page timed out while loading. Check connection and tap Retry OTP.",
               error = AccountCreationError.NetworkError,
               isBusy = false,
               otpSending = false,
@@ -1053,7 +1054,7 @@ class AccountCreationController(
         it.copy(
           stage = AccountCreationStage.ERROR,
           otpStatus = BulkOtpStatus.REQUEST_FAILED,
-          otpStatusMessage = "X signup page is unavailable. Open Live View and tap Retry OTP.",
+          otpStatusMessage = "Facebook signup page is unavailable. Open Live View and tap Retry OTP.",
           error = AccountCreationError.FormElementNotFound,
           isBusy = false,
           otpSending = false,
@@ -1070,7 +1071,7 @@ class AccountCreationController(
         otpSending = true,
         isBusy = true,
         error = null,
-        statusMessage = "Detecting X signup form & preparing OTP request…",
+        statusMessage = "Detecting Facebook signup form & preparing OTP request…",
       )
     }
 
@@ -1081,7 +1082,7 @@ class AccountCreationController(
       XAccountAutomationBridge.runOtpSendRequest(
         webView = webView,
         profile = snapshot.profileDraft,
-        email = snapshot.email,
+        email = AutomationInputValidator.normalizePhoneNumber(snapshot.email),
         defaultPassword = passwordToFill.ifBlank { null },
         clickPrimaryWhenReady = true,
       ) { result ->
@@ -1108,7 +1109,7 @@ class AccountCreationController(
         it.copy(
           stage = AccountCreationStage.ERROR,
           otpStatus = BulkOtpStatus.REQUEST_FAILED,
-          error = AccountCreationError.CreationFailed("Blocked automation outside official X domain."),
+          error = AccountCreationError.CreationFailed("Blocked automation outside official Facebook domain."),
           isBusy = false,
           otpSending = false,
         )
@@ -1118,9 +1119,10 @@ class AccountCreationController(
 
     val filled = buildList {
       if (result.filledName) add("Name")
-      if (result.filledEmail) add("Email")
+      if (result.filledPhone || result.filledEmail) add("Phone Number")
       if (result.filledUsername) add("Username")
       if (result.filledBirthDate) add("Birth Date")
+      if (result.filledGender) add("Gender")
       if (result.filledPassword) add("Generated Password")
     }
 
@@ -1147,7 +1149,7 @@ class AccountCreationController(
             stage = AccountCreationStage.VERIFICATION_REQUIRED,
             otpStatus = BulkOtpStatus.REQUEST_FAILED,
             singleOtpStatus = SingleOtpUiStatus.WAITING_FOR_USER_ACTION,
-            otpStatusMessage = "X requires human verification (CAPTCHA) before sending OTP. Complete it in Live View, then retry.",
+            otpStatusMessage = "Facebook requires human verification (CAPTCHA) before sending OTP. Complete it in Live View, then retry.",
             isVerificationChallengeActive = true,
             isCaptchaChallengeDetected = true,
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
@@ -1191,7 +1193,7 @@ class AccountCreationController(
               if (result.otpConfirmationDetected) {
                 "OTP Sent to $targetEmail. Enter the 6-digit code below and tap Verify & Continue."
               } else {
-                "OTP field detected on X. Enter the 6-digit code and tap Verify & Continue."
+                "OTP field detected on Facebook. Enter the 6-digit code and tap Verify & Continue."
               },
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
             error = null,
@@ -1212,12 +1214,12 @@ class AccountCreationController(
           )
         }
       }
-      result.clickedCreateAccount || result.clickedUseEmail || result.clickedPrimaryAction -> {
+      result.clickedCreateAccount || result.clickedUseEmail || result.clickedUsePhone || result.clickedPrimaryAction -> {
         // SPA is transitioning to the next signup step; poll until OTP confirmation appears
         _state.update {
           it.copy(
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
-            otpStatusMessage = "Submitting signup step to X to request OTP…",
+            otpStatusMessage = "Submitting signup step to Facebook to request OTP…",
           )
         }
         if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
@@ -1228,7 +1230,7 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
-              otpStatusMessage = "X did not confirm the OTP screen yet. Open Live View to finish or tap Retry OTP.",
+              otpStatusMessage = "Facebook did not confirm the OTP screen yet. Open Live View to finish or tap Retry OTP.",
               error = AccountCreationError.OtpSendFailed,
               isBusy = false,
               otpSending = false,
@@ -1245,7 +1247,7 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
-              otpStatusMessage = "Signup form did not finish loading in time. Check X in Live View or tap Retry OTP.",
+              otpStatusMessage = "Signup form did not finish loading in time. Check Facebook in Live View or tap Retry OTP.",
               error = AccountCreationError.FormElementNotFound,
               isBusy = false,
               otpSending = false,
@@ -1254,11 +1256,11 @@ class AccountCreationController(
         }
       }
       result.filledEmail && !result.hasContinueButton -> {
-        // Form fields filled, waiting for X to enable Next/Continue button (e.g. validation or DOB)
+        // Form fields filled, waiting for Facebook to enable Next/Continue button (e.g. validation or DOB)
         _state.update {
           it.copy(
             filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
-            otpStatusMessage = "Waiting for X to enable the Continue/Next button…",
+            otpStatusMessage = "Waiting for Facebook to enable the Continue/Next button…",
           )
         }
         if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
@@ -1269,7 +1271,7 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
-              otpStatusMessage = "Email was filled, but X kept Continue disabled. Review fields in Live View and tap Retry OTP.",
+              otpStatusMessage = "Phone number was filled, but Facebook kept Continue disabled. Review fields in Live View and tap Retry OTP.",
               error = AccountCreationError.OtpSendFailed,
               isBusy = false,
               otpSending = false,
@@ -1286,7 +1288,7 @@ class AccountCreationController(
             it.copy(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
-              otpStatusMessage = "Could not complete OTP request automatically. Open Live View on X or tap Retry OTP.",
+              otpStatusMessage = "Could not complete OTP request automatically. Open Live View on Facebook or tap Retry OTP.",
               filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
               error = AccountCreationError.OtpSendFailed,
               isBusy = false,
@@ -1306,7 +1308,7 @@ class AccountCreationController(
             stage = AccountCreationStage.ERROR,
             otpStatus = BulkOtpStatus.FAILED,
             singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
-            error = AccountCreationError.CreationFailed("Blocked OTP submission outside official X domain."),
+            error = AccountCreationError.CreationFailed("Blocked OTP submission outside official Facebook domain."),
             isBusy = false,
           )
         }
@@ -1332,7 +1334,7 @@ class AccountCreationController(
             otpStatus = BulkOtpStatus.FAILED,
             singleOtpStatus = SingleOtpUiStatus.VERIFICATION_FAILED,
             error = AccountCreationError.FormElementNotFound,
-            otpStatusMessage = "OTP input field not visible on X yet. Open Live View on the OTP Verification Page and retry.",
+            otpStatusMessage = "OTP input field not visible on Facebook yet. Open Live View on the OTP Verification Page and retry.",
             isBusy = false,
           )
         }
@@ -1432,7 +1434,7 @@ class AccountCreationController(
           isBusy = false,
           otpSending = false,
           navigationErrorMessage =
-            "Account was not saved because signup completion and OTP verification were not confirmed on X.",
+            "Account was not saved because signup completion and OTP verification were not confirmed on Facebook.",
         )
       }
       return
@@ -1480,7 +1482,7 @@ class AccountCreationController(
               clientName = finalName,
               username = finalUsername,
               email = email,
-              notes = "Created via XFlow Single Auto Create (Day $daySuffix)",
+              notes = "Created via FBFlow Single Auto Create (Day $daySuffix)",
             )
           }
         bulkClientRepository?.upsertClientMeta(
@@ -1492,6 +1494,15 @@ class AccountCreationController(
           profileSetupStatus = SetupCompletionStatus.PENDING,
           twoFactorSetupStatus = SetupCompletionStatus.PENDING,
         )
+        val liveCookies = webViewController.readSessionCookies()
+        val liveUid = webViewController.extractFacebookUid(liveCookies)
+        if (liveUid.isNotBlank() || liveCookies.isNotBlank()) {
+          bulkClientRepository?.saveClientSessionCredentials(
+            clientId = savedClient.id,
+            uid = liveUid,
+            fullCookie = liveCookies,
+          )
+        }
         onClientAutoCreated(savedClient)
       }
 

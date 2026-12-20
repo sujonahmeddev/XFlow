@@ -4,7 +4,7 @@
     <color name="xflow_header_background">#FF080B10</color>
     <color name="xflow_surface">#FF151B25</color>
     <color name="xflow_secondary_surface">#FF202A38</color>
-    <color name="xflow_accent_blue">#FF1D9BF0</color>
+    <color name="xflow_accent_blue">#FF1877F2</color>
     <color name="xflow_text_primary">#FFFFFFFF</color>
     <color name="xflow_text_secondary">#FFAAB2BE</color>
     <color name="xflow_success">#FF16A34A</color>

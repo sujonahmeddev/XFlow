@@ -81,6 +81,7 @@ import com.xflow.app.screens.ClientDetailsScreen
 import com.xflow.app.screens.ClientEditorScreen
 import com.xflow.app.screens.ClientProfileSetupScreen
 import com.xflow.app.screens.ClientTwoFactorSetupScreen
+import com.xflow.app.screens.CookieManagementScreen
 import com.xflow.app.screens.DefaultPasswordDialog
 import com.xflow.app.screens.ExportPreviewScreen
 import com.xflow.app.screens.HomeScreen
@@ -89,6 +90,7 @@ import com.xflow.app.screens.PasswordGeneratorScreen
 import com.xflow.app.screens.ProfileScreen
 import com.xflow.app.screens.SettingsScreen
 import com.xflow.app.screens.TwoFactorScreen
+import com.xflow.app.screens.UidCopyDialog
 import com.xflow.app.screens.UsernameConfigDialog
 import com.xflow.app.ui.theme.AccentBlue
 import com.xflow.app.ui.theme.AmoledBlack
@@ -202,6 +204,25 @@ fun XFlowApp(viewModel: XFlowViewModel) {
 
         when (uiState.currentTab) {
           XFlowTab.HOME -> HomeScreen()
+          XFlowTab.COOKIE -> {
+            val activeLabel =
+              uiState.activeClient?.clientName ?: stringResource(R.string.drawer_primary_session_label)
+            val isConnected =
+              uiState.detectedUid.isNotBlank() ||
+                uiState.activeSessionCookies.contains("c_user=") ||
+                uiState.activeSessionCookies.contains("xs=")
+            CookieManagementScreen(
+              activeSessionLabel = activeLabel,
+              uid = uiState.detectedUid,
+              fullCookie = uiState.activeSessionCookies,
+              isConnected = isConnected,
+              onRefreshCookies = { viewModel.refreshCookieState() },
+              onCopyUid = { viewModel.copyUidToClipboard(context) },
+              onCopyFullCookie = { viewModel.copyFullCookieToClipboard(context) },
+              onImportCookies = { raw -> viewModel.importCookies(context, raw) },
+              onClearCookies = { viewModel.clearCookies(context) },
+            )
+          }
           XFlowTab.TWO_FACTOR -> TwoFactorScreen()
           XFlowTab.PROFILE -> ProfileScreen()
         }
@@ -211,6 +232,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
         currentTab = uiState.currentTab,
         onSelectHome = { viewModel.onTabSelected(XFlowTab.HOME) },
         onHomeDoubleTap = { viewModel.onHomeDoubleTap() },
+        onSelectCookie = { viewModel.onTabSelected(XFlowTab.COOKIE) },
         onSelectTwoFactor = { viewModel.onTabSelected(XFlowTab.TWO_FACTOR) },
         onProfileSingleTap = { viewModel.onProfileSingleTap() },
         onProfileDoubleTap = { viewModel.onProfileDoubleTap(context) },
@@ -711,6 +733,14 @@ fun XFlowApp(viewModel: XFlowViewModel) {
         validationError = uiState.usernameInputError,
         onDismiss = { viewModel.dismissUsernameDialog() },
         onSave = { rawInput -> viewModel.saveUsername(rawInput, context) },
+      )
+    }
+
+    if (uiState.isUidDialogVisible) {
+      UidCopyDialog(
+        uid = uiState.detectedUid,
+        onCopyUid = { viewModel.copyUidToClipboard(context, uiState.detectedUid) },
+        onDismiss = { viewModel.dismissUidDialog() },
       )
     }
   }

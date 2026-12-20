@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/xflow_app_icon"
+        android:drawable="@drawable/fbflow_launcher_icon_1797760579351"
         android:gravity="center" />
 </layer-list>

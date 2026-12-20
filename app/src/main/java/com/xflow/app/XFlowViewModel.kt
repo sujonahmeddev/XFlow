@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 
 enum class XFlowTab {
   HOME,
+  COOKIE,
   TWO_FACTOR,
   PROFILE,
 }
@@ -71,6 +72,9 @@ data class XFlowUiState(
   val clients: List<ClientAccount> = emptyList(),
   val activeClientId: String? = null,
   val appPreferences: AppPreferencesState = AppPreferencesState(),
+  val detectedUid: String = "",
+  val activeSessionCookies: String = "",
+  val isUidDialogVisible: Boolean = false,
 ) {
   val activeClient: ClientAccount?
     get() = clients.firstOrNull { it.id == activeClientId }
@@ -104,6 +108,11 @@ class XFlowViewModel(
       scope = viewModelScope,
       bulkRepository = bulkClientRepository,
       getClients = { _uiState.value.clients },
+      getActiveSessionCredentials = {
+        val cookies = webViewController.readSessionCookies()
+        val uid = webViewController.extractFacebookUid(cookies)
+        Triple(_uiState.value.activeClientId, uid, cookies)
+      },
     )
 
   val bulkQueueController =
@@ -169,6 +178,16 @@ class XFlowViewModel(
       val currentUi = _uiState.value
       val activeTabName = currentUi.currentTab.name
       val activeClient = currentUi.activeClient
+      val cookies = webViewController.readSessionCookies()
+      val uid = webViewController.extractFacebookUid(cookies)
+      if (cookies.isNotBlank() || uid.isNotBlank()) {
+        _uiState.update {
+          it.copy(
+            detectedUid = uid.ifBlank { it.detectedUid },
+            activeSessionCookies = cookies.ifBlank { it.activeSessionCookies },
+          )
+        }
+      }
       viewModelScope.launch {
         if (activeClient != null) {
           updateActiveClientSession(
@@ -176,6 +195,9 @@ class XFlowViewModel(
             lastVisitedUrl = url,
             isConnected = isConnected,
           )
+          if (isConnected && (uid.isNotBlank() || cookies.isNotBlank())) {
+            bulkClientRepository?.saveClientSessionCredentials(activeClient.id, uid, cookies)
+          }
         } else {
           userPreferences.saveLastSession(url, activeTabName)
         }
@@ -249,6 +271,19 @@ class XFlowViewModel(
           webViewController.navigateToHome()
         }
       }
+      XFlowTab.COOKIE -> {
+        refreshCookieState()
+        _uiState.update {
+          it.copy(
+            currentTab = XFlowTab.COOKIE,
+            isDrawerOpen = false,
+            isSettingsOpen = false,
+            isClientManagerOpen = false,
+            isClientEditorOpen = false,
+            isAutoAccountCreateOpen = false,
+          )
+        }
+      }
       XFlowTab.TWO_FACTOR -> {
         val alreadyOnTwoFactor =
           _uiState.value.currentTab == XFlowTab.TWO_FACTOR && !_uiState.value.isSettingsOpen
@@ -277,21 +312,24 @@ class XFlowViewModel(
     }
   }
 
+  private fun resolveCurrentUid(): String {
+    val liveCookies = webViewController.readSessionCookies()
+    val liveUid = webViewController.extractFacebookUid(liveCookies)
+    if (liveUid.isNotBlank()) return liveUid
+    val ui = _uiState.value
+    if (ui.detectedUid.isNotBlank()) return ui.detectedUid
+    val metaUid = ui.activeClientId?.let { bulkWorkspace.state.value.clientMetaMap[it]?.uid }.orEmpty()
+    if (metaUid.isNotBlank()) return metaUid
+    val normalizedHandle = UsernameNormalizer.normalize(ui.effectiveUsername)
+    return if (normalizedHandle.isNotBlank() && normalizedHandle.all { it.isDigit() }) normalizedHandle else ""
+  }
+
   fun onProfileSingleTap() {
     hasUserNavigatedInSession = true
     val current = _uiState.value
+    val uid = resolveCurrentUid()
     val normalized = UsernameNormalizer.normalize(current.effectiveUsername)
-    if (normalized.isEmpty()) {
-      _uiState.update {
-        it.copy(
-          isDrawerOpen = false,
-          isUsernameDialogVisible = true,
-          usernameInputError = null,
-          pendingAction = PendingUsernameAction.OPEN_PROFILE,
-        )
-      }
-      return
-    }
+    val profileTarget = uid.ifBlank { normalized }
     val alreadyOnProfile = current.currentTab == XFlowTab.PROFILE && !current.isSettingsOpen
     _uiState.update {
       it.copy(
@@ -301,27 +339,105 @@ class XFlowViewModel(
         isClientManagerOpen = false,
         isClientEditorOpen = false,
         isAutoAccountCreateOpen = false,
+        detectedUid = uid.ifBlank { it.detectedUid },
       )
     }
     if (!alreadyOnProfile) {
-      webViewController.navigateToProfile(normalized)
+      webViewController.navigateToProfile(profileTarget)
     }
   }
 
   fun onProfileDoubleTap(context: Context) {
-    val normalized = UsernameNormalizer.normalize(_uiState.value.effectiveUsername)
-    if (normalized.isEmpty()) {
-      _uiState.update {
-        it.copy(
-          isDrawerOpen = false,
-          isUsernameDialogVisible = true,
-          usernameInputError = null,
-          pendingAction = PendingUsernameAction.COPY_USERNAME,
-        )
-      }
-      return
+    refreshCookieState()
+    val uid = resolveCurrentUid()
+    if (uid.isNotBlank()) {
+      copyUidToClipboard(context, uid)
     }
-    copyUsernameToClipboard(context, normalized)
+    _uiState.update {
+      it.copy(
+        isDrawerOpen = false,
+        detectedUid = uid.ifBlank { it.detectedUid },
+        isUidDialogVisible = true,
+      )
+    }
+  }
+
+  fun dismissUidDialog() {
+    _uiState.update { it.copy(isUidDialogVisible = false) }
+  }
+
+  fun refreshCookieState() {
+    val cookies = webViewController.readSessionCookies()
+    val uid = webViewController.extractFacebookUid(cookies)
+    _uiState.update {
+      it.copy(
+        activeSessionCookies = cookies,
+        detectedUid = uid.ifBlank { if (cookies.isBlank()) "" else it.detectedUid },
+      )
+    }
+    val activeClient = _uiState.value.activeClient
+    if (activeClient != null && (uid.isNotBlank() || cookies.isNotBlank())) {
+      viewModelScope.launch {
+        bulkClientRepository?.saveClientSessionCredentials(activeClient.id, uid, cookies)
+      }
+    }
+  }
+
+  fun copyUidToClipboard(context: Context, explicitUid: String? = null) {
+    val uid = explicitUid?.takeIf { it.isNotBlank() } ?: resolveCurrentUid()
+    if (uid.isBlank()) return
+    try {
+      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+      if (clipboard == null) {
+        Toast.makeText(context, context.getString(R.string.toast_clipboard_failed), Toast.LENGTH_SHORT).show()
+        return
+      }
+      val clip = ClipData.newPlainText("Facebook UID", uid)
+      clipboard.setPrimaryClip(clip)
+      Toast.makeText(context, context.getString(R.string.toast_uid_copied), Toast.LENGTH_SHORT).show()
+    } catch (_: Exception) {
+      Toast.makeText(context, context.getString(R.string.toast_clipboard_failed), Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  fun copyFullCookieToClipboard(context: Context) {
+    val cookies = _uiState.value.activeSessionCookies.ifBlank { webViewController.readSessionCookies() }
+    if (cookies.isBlank()) return
+    try {
+      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+      if (clipboard == null) {
+        Toast.makeText(context, context.getString(R.string.toast_clipboard_failed), Toast.LENGTH_SHORT).show()
+        return
+      }
+      val clip = ClipData.newPlainText("Facebook Cookie", cookies)
+      clipboard.setPrimaryClip(clip)
+      Toast.makeText(context, context.getString(R.string.toast_cookie_copied), Toast.LENGTH_SHORT).show()
+    } catch (_: Exception) {
+      Toast.makeText(context, context.getString(R.string.toast_clipboard_failed), Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  fun importCookies(context: Context, rawCookieString: String) {
+    webViewController.importSessionCookies(rawCookieString) { appliedCount ->
+      if (appliedCount > 0) {
+        refreshCookieState()
+        Toast.makeText(
+            context,
+            context.getString(R.string.toast_cookies_imported, appliedCount),
+            Toast.LENGTH_SHORT,
+          )
+          .show()
+      } else {
+        Toast.makeText(context, context.getString(R.string.toast_cookies_invalid), Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun clearCookies(context: Context) {
+    webViewController.clearSessionCookies {
+      _uiState.update { it.copy(activeSessionCookies = "", detectedUid = "") }
+      Toast.makeText(context, context.getString(R.string.toast_cookies_cleared), Toast.LENGTH_SHORT).show()
+    }
   }
 
   fun onDrawerCopyUsername(context: Context) {
@@ -355,7 +471,7 @@ class XFlowViewModel(
           .show()
         return
       }
-      val clip = ClipData.newPlainText("X Username", handle)
+      val clip = ClipData.newPlainText("Facebook Username", handle)
       clipboard.setPrimaryClip(clip)
       Toast.makeText(context, context.getString(R.string.toast_username_copied), Toast.LENGTH_SHORT)
         .show()

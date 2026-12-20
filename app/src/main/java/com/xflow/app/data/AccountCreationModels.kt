@@ -151,11 +151,24 @@ data class AccountCreationUiState(
 
 object AutomationInputValidator {
   private val strictEmailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+  private val phoneRegex = Regex("^\\+?[0-9]{7,15}$")
   private val otpRegex = Regex("^[A-Za-z0-9]{4,10}$")
 
   fun isValidEmail(raw: String): Boolean {
     val trimmed = raw.trim()
     return trimmed.isNotEmpty() && strictEmailRegex.matches(trimmed)
+  }
+
+  fun normalizePhoneNumber(raw: String): String {
+    val trimmed = raw.trim()
+    val hasPlus = trimmed.startsWith("+")
+    val digits = trimmed.filter { it.isDigit() }
+    return if (digits.isEmpty()) "" else if (hasPlus) "+$digits" else digits
+  }
+
+  fun isValidPhoneNumber(raw: String): Boolean {
+    val normalized = normalizePhoneNumber(raw)
+    return normalized.isNotEmpty() && phoneRegex.matches(normalized)
   }
 
   fun isValidOtp(raw: String): Boolean {

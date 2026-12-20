@@ -1,27 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">XFlow</string>
+    <string name="app_name">FBFlow</string>
 
     <!-- Header & Navigation -->
-    <string name="cd_x_logo">XFlow logo</string>
+    <string name="cd_x_logo">FBFlow logo</string>
     <string name="cd_open_drawer">Open profile navigation drawer</string>
     <string name="nav_home">Home</string>
+    <string name="nav_cookie">Cookie</string>
     <string name="nav_two_factor">2FA</string>
     <string name="nav_profile">Profile</string>
     <string name="cd_nav_home">Home feed (tap to open, double-tap to reload)</string>
+    <string name="cd_nav_cookie">Cookie management</string>
     <string name="cd_nav_two_factor">Two-factor authentication security settings</string>
-    <string name="cd_nav_profile">Profile (tap to open, double-tap to copy username)</string>
+    <string name="cd_nav_profile">Profile (tap to open Facebook profile, double-tap to copy UID)</string>
 
     <!-- Navigation Drawer -->
     <string name="drawer_close_cd">Close navigation drawer</string>
-    <string name="drawer_username_unset">Tap to set X username</string>
-    <string name="drawer_copy_username_cd">Copy X username</string>
-    <string name="drawer_view_profile">Open X Profile</string>
+    <string name="drawer_username_unset">Tap to set Facebook username</string>
+    <string name="drawer_copy_username_cd">Copy Facebook username</string>
+    <string name="drawer_view_profile">Open Facebook Profile</string>
     <string name="drawer_active_client_label">Client: %1$s</string>
     <string name="drawer_primary_session_label">Primary Session</string>
-    <string name="drawer_other_x_items">Other X Menu Items</string>
+    <string name="drawer_other_x_items">Other Facebook Menu Items</string>
     <string name="drawer_other_x_items_subtitle">Expandable shortcuts &amp; tools</string>
-    <string name="drawer_other_x_empty">Menu structure ready for upcoming X shortcuts.</string>
+    <string name="drawer_other_x_empty">Menu structure ready for upcoming Facebook shortcuts.</string>
     <string name="drawer_settings_privacy">Settings and privacy</string>
     <string name="drawer_settings_privacy_subtitle">Web, WebView, website, and app preferences</string>
     <string name="drawer_client_manager">Client Account Manager</string>
@@ -30,23 +32,55 @@
     <!-- Profile & Username -->
     <string name="toast_username_copied">Username Copied!</string>
     <string name="toast_clipboard_failed">Unable to copy username to clipboard.</string>
-    <string name="dialog_username_title">Set Your X Username</string>
-    <string name="dialog_username_subtitle">Enter your X handle so XFlow can open your profile and copy @username on double-tap.</string>
-    <string name="dialog_username_label">X Username</string>
+    <string name="dialog_username_title">Set Your Facebook Username</string>
+    <string name="dialog_username_subtitle">Enter your Facebook username so FBFlow can open your profile and copy @username on double-tap.</string>
+    <string name="dialog_username_label">Facebook Username</string>
     <string name="dialog_username_placeholder">@username</string>
-    <string name="dialog_username_error_empty">Please enter a valid X username.</string>
-    <string name="dialog_username_error_invalid">Use 1–15 letters, numbers, or underscores only.</string>
+    <string name="dialog_username_error_empty">Please enter a valid Facebook username.</string>
+    <string name="dialog_username_error_invalid">Use 1–50 letters, numbers, dots, or underscores only.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+
+    <!-- Cookie Management & UID Copy -->
+    <string name="cookie_screen_title">Cookie Management</string>
+    <string name="cookie_session_status_label">Session Status</string>
+    <string name="cookie_status_connected">Connected</string>
+    <string name="cookie_status_disconnected">Not Connected</string>
+    <string name="cookie_uid_label">Facebook UID (c_user)</string>
+    <string name="cookie_uid_not_found">No UID detected</string>
+    <string name="cookie_copy_uid_cd">Copy Facebook UID</string>
+    <string name="cookie_count_label">%1$d cookie(s) stored</string>
+    <string name="cookie_full_title">Full Session Cookie</string>
+    <string name="cookie_toggle_visibility_cd">Toggle cookie visibility</string>
+    <string name="cookie_empty_message">No Facebook cookies found for the active session yet. Sign in to load cookies.</string>
+    <string name="cookie_copy_full_action">Copy Full Cookie</string>
+    <string name="cookie_clear_action">Clear</string>
+    <string name="cookie_import_title">Import / Apply Cookie</string>
+    <string name="cookie_import_placeholder">Paste cookie string (e.g., c_user=...; xs=...; fr=...)</string>
+    <string name="cookie_apply_action">Apply Cookie to Session</string>
+    <string name="cookie_breakdown_title">Stored Cookie Keys</string>
+    <string name="cookie_security_note">Cookies stay isolated per client session and are encrypted on device with Android Keystore.</string>
+    <string name="cookie_clear_confirm_title">Clear Session Cookies?</string>
+    <string name="cookie_clear_confirm_message">This removes all Facebook cookies for the active session and signs it out. Continue?</string>
+    <string name="dialog_uid_copy_title">Facebook UID</string>
+    <string name="dialog_uid_copy_subtitle">Your active account UID (c_user) has been copied to clipboard.</string>
+    <string name="dialog_uid_missing_message">No Facebook UID (c_user) was found in this session yet. Sign in to Facebook first.</string>
+    <string name="dialog_uid_copy_action">Copy UID</string>
+    <string name="toast_uid_copied">UID Copied!</string>
+    <string name="toast_cookie_copied">Full Cookie Copied!</string>
+    <string name="toast_cookies_imported">%1$d cookie(s) applied.</string>
+    <string name="toast_cookies_invalid">No valid key=value cookies found.</string>
+    <string name="toast_cookies_cleared">Session cookies cleared.</string>
 
     <!-- WebView Errors & Fallbacks -->
     <string name="webview_offline_title">No Internet Connection</string>
     <string name="webview_offline_message">Check your Wi-Fi or mobile data connection and try again.</string>
     <string name="webview_error_title">Unable to Load Page</string>
     <string name="webview_error_render_title">WebView Renderer Interrupted</string>
-    <string name="webview_error_render_message">The web renderer stopped unexpectedly. Tap Retry to reload X safely.</string>
+    <string name="webview_error_render_message">The web renderer stopped unexpectedly. Tap Retry to reload Facebook safely.</string>
     <string name="webview_2fa_unavailable_title">Security Settings Unavailable Here</string>
-    <string name="webview_2fa_unavailable_message">X security settings could not be loaded inside the embedded view. You can retry or open the official page in your browser.</string>
+    <string name="webview_2fa_unavailable_message">Facebook security settings could not be loaded inside the embedded view. You can retry or open the official page in your browser.</string>
     <string name="action_retry">Retry</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_open_browser">Open in Browser</string>
@@ -60,52 +94,52 @@
     <string name="settings_cat_webview">WebView Settings</string>
     <string name="settings_cat_webview_desc">Storage, viewport layout, cache, and browser launch</string>
     <string name="settings_cat_website">Website Preferences</string>
-    <string name="settings_cat_website_desc">Session restore and media playback on X</string>
+    <string name="settings_cat_website_desc">Session restore and media playback on Facebook</string>
     <string name="settings_cat_app">App Preferences</string>
     <string name="settings_cat_app_desc">Username shortcuts and Home reload gestures</string>
     <string name="settings_cat_other">Other Preferences &amp; Info</string>
-    <string name="settings_cat_other_desc">App version, privacy guarantees, and XFlow details</string>
+    <string name="settings_cat_other_desc">App version, privacy guarantees, and FBFlow details</string>
     <string name="settings_js_title">Enable JavaScript</string>
-    <string name="settings_js_subtitle">Required for full X timeline, login, and posting features</string>
-    <string name="settings_block_external_title">Keep Navigation Inside X</string>
-    <string name="settings_block_external_subtitle">Block non-X external redirects instead of opening browser</string>
+    <string name="settings_js_subtitle">Required for full Facebook feed, login, and posting features</string>
+    <string name="settings_block_external_title">Keep Navigation Inside Facebook</string>
+    <string name="settings_block_external_subtitle">Block non-Facebook external redirects instead of opening browser</string>
     <string name="settings_safe_browsing_title">WebView Safe Browsing</string>
     <string name="settings_safe_browsing_subtitle">Verify URLs against security threats when supported</string>
     <string name="settings_dom_storage_title">DOM &amp; Session Storage</string>
-    <string name="settings_dom_storage_subtitle">Keep X web app storage and active login tokens</string>
+    <string name="settings_dom_storage_subtitle">Keep Facebook web app storage and active login tokens</string>
     <string name="settings_wide_viewport_title">Responsive Wide Viewport</string>
-    <string name="settings_wide_viewport_subtitle">Fit X desktop/mobile layout cleanly with pinch zoom</string>
+    <string name="settings_wide_viewport_subtitle">Fit Facebook desktop/mobile layout cleanly with pinch zoom</string>
     <string name="settings_clear_cache_title">Clear WebView Cache</string>
     <string name="settings_clear_cache_subtitle">Free cached page data while keeping your login cookies</string>
     <string name="toast_cache_cleared">WebView cache cleared.</string>
-    <string name="settings_open_x_title">Open X Website</string>
-    <string name="settings_open_x_subtitle">Launch https://x.com in your default external browser</string>
+    <string name="settings_open_x_title">Open Facebook Website</string>
+    <string name="settings_open_x_subtitle">Launch https://m.facebook.com in your default external browser</string>
     <string name="settings_restore_session_title">Restore Last Visited Page</string>
-    <string name="settings_restore_session_subtitle">Reopen your last active X page and tab after restart</string>
+    <string name="settings_restore_session_subtitle">Reopen your last active Facebook page and tab after restart</string>
     <string name="settings_media_autoplay_title">Allow Media Playback</string>
-    <string name="settings_media_autoplay_subtitle">Enable seamless video and GIF playback in your X feed</string>
-    <string name="settings_username_title">X Username Configuration</string>
+    <string name="settings_media_autoplay_subtitle">Enable seamless video and Reel playback in your Facebook feed</string>
+    <string name="settings_username_title">Facebook Username Configuration</string>
     <string name="settings_username_not_set">Not configured — tap to set</string>
     <string name="settings_username_hint">Single-tap Profile to open @%1$s • Double-tap Profile to copy</string>
     <string name="settings_double_tap_reload_title">Double-Tap Home to Reload</string>
-    <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active X page</string>
+    <string name="settings_double_tap_reload_subtitle">Double-tap the Home tab to refresh the active Facebook page</string>
     <string name="settings_app_name_label">App Name</string>
     <string name="settings_app_version_label">App Version</string>
     <string name="settings_privacy_title">Privacy Information</string>
-    <string name="settings_privacy_body">XFlow loads the official X website (https://x.com) directly in Android WebView. Each Client Account runs with an isolated WebView data directory so cookies and sessions never mix. XFlow never collects or transmits your passwords or private tokens.</string>
-    <string name="settings_about_title">About XFlow</string>
-    <string name="settings_about_body">XFlow is a focused, AMOLED-black native Android client for X with isolated multi-client WebView sessions, direct 2FA access, and quick profile controls.</string>
+    <string name="settings_privacy_body">FBFlow loads the official Facebook website (https://m.facebook.com) directly in Android WebView. Each Client Account runs with an isolated WebView data directory so cookies and sessions never mix. FBFlow never collects or transmits your passwords or private tokens.</string>
+    <string name="settings_about_title">About FBFlow</string>
+    <string name="settings_about_body">FBFlow is a focused, AMOLED-black native Android client for Facebook with isolated multi-client WebView sessions, direct 2FA access, and quick profile controls.</string>
 
     <!-- Client Account Manager -->
     <string name="client_manager_title">Client Account Manager</string>
     <string name="cd_add_client">Add new client</string>
     <string name="cd_client_actions">Client actions</string>
-    <string name="client_primary_banner_title">Primary XFlow Session</string>
+    <string name="client_primary_banner_title">Primary FBFlow Session</string>
     <string name="client_primary_banner_active">Currently active (Default WebView profile)</string>
-    <string name="client_primary_banner_inactive">Switch back to your personal default XFlow session</string>
+    <string name="client_primary_banner_inactive">Switch back to your personal default FBFlow session</string>
     <string name="client_switch_to_primary">Use Primary</string>
     <string name="client_empty_title">No Client Accounts Saved</string>
-    <string name="client_empty_subtitle">Add a client profile to run X inside its own isolated WebView cookie and storage container.</string>
+    <string name="client_empty_subtitle">Add a client profile to run Facebook inside its own isolated WebView cookie and storage container.</string>
     <string name="client_add_cta">Add New Client</string>
     <string name="client_status_active">Active</string>
     <string name="client_status_inactive">Inactive</string>
@@ -124,7 +158,7 @@
     <string name="client_editor_edit_title">Edit Client</string>
     <string name="client_field_name">Client Name</string>
     <string name="client_field_name_placeholder">e.g., Acme Studio</string>
-    <string name="client_field_username">X Username</string>
+    <string name="client_field_username">Facebook Username</string>
     <string name="client_field_username_placeholder">@client_handle</string>
     <string name="client_field_email">Email (Optional)</string>
     <string name="client_field_email_placeholder">client@company.com</string>
@@ -134,7 +168,7 @@
     <string name="client_error_email_invalid">Please enter a valid email address.</string>
     <string name="client_save_button">Save Client</string>
     <string name="client_save_changes_button">Save Changes</string>
-    <string name="client_isolation_note">Each client receives its own isolated Android WebView data directory so cookies, storage, and X login sessions never overwrite other accounts.</string>
+    <string name="client_isolation_note">Each client receives its own isolated Android WebView data directory so cookies, storage, and Facebook login sessions never overwrite other accounts.</string>
 
     <!-- Remove Client Dialog -->
     <string name="client_remove_title">Remove Client Account?</string>
@@ -152,7 +186,7 @@
     <string name="settings_default_password_unset">Not set — tap to add default password</string>
     <string name="settings_default_password_badge_set">Saved</string>
     <string name="settings_default_password_badge_unset">Not Set</string>
-    <string name="settings_default_password_note">Independent of Client Sessions and X Web Settings. Stored encrypted on this device and preserved when switching or adding clients.</string>
+    <string name="settings_default_password_note">Independent of Client Sessions and Facebook Web Settings. Stored encrypted on this device and preserved when switching or adding clients.</string>
     <string name="dialog_default_password_title_add">Add Default Password</string>
     <string name="dialog_default_password_title_edit">Change Default Password</string>
     <string name="dialog_default_password_subtitle">Saved securely using Android Keystore encryption. Automatically used during Auto Account Create without re-entering.</string>
@@ -169,7 +203,7 @@
 
     <!-- Auto Account Create Screen -->
     <string name="auto_create_title">Auto Account Create</string>
-    <string name="auto_create_subtitle">Guided signup flow using your encrypted Default Password and manual client email verification.</string>
+    <string name="auto_create_subtitle">Guided Facebook signup flow using your generated password and client phone number verification.</string>
     <string name="auto_create_password_status_title">Default Password Status</string>
     <string name="auto_create_password_configured">Configured • Ready for automation</string>
     <string name="auto_create_password_missing">Not configured — set a password first</string>
@@ -180,12 +214,12 @@
     <string name="auto_create_field_display_name">Full Name</string>
     <string name="auto_create_field_username">Preferred Username</string>
     <string name="auto_create_field_birth_date">Birth Date: %1$s</string>
-    <string name="auto_create_email_section_title">Client Email &amp; Verification</string>
-    <string name="auto_create_email_label">Client Email</string>
-    <string name="auto_create_email_placeholder">client@domain.com</string>
-    <string name="auto_create_email_helper">Client keeps full control of this email and account recovery.</string>
-    <string name="auto_create_otp_label">Email Verification OTP</string>
-    <string name="auto_create_otp_placeholder">Enter code from client email</string>
+    <string name="auto_create_email_section_title">Client Phone Number &amp; Verification</string>
+    <string name="auto_create_email_label">Phone Number</string>
+    <string name="auto_create_email_placeholder">e.g., +8801712345678</string>
+    <string name="auto_create_email_helper">Client keeps full control of this phone number and account recovery.</string>
+    <string name="auto_create_otp_label">SMS Verification OTP</string>
+    <string name="auto_create_otp_placeholder">Enter code from SMS</string>
     <string name="auto_create_verify_otp_button">Verify / Continue</string>
     <string name="auto_create_start_button">Start Account Creation</string>
     <string name="auto_create_restart_button">Start New Creation</string>
@@ -195,36 +229,36 @@
     <string name="auto_create_add_client_button">Add to Client Account Manager</string>
     <string name="auto_create_status_card_title">Creation Status</string>
     <string name="auto_create_step_counter">Step %1$d of %2$d</string>
-    <string name="auto_create_stage_idle">Ready to start. Enter client email and tap Start Account Creation.</string>
-    <string name="auto_create_stage_checking">Validating default password, email, and network connection…</string>
-    <string name="auto_create_stage_opening">Opening official X signup page…</string>
+    <string name="auto_create_stage_idle">Ready to start. Enter phone number and tap Start Account Creation.</string>
+    <string name="auto_create_stage_checking">Validating password, phone number, and network connection…</string>
+    <string name="auto_create_stage_opening">Opening official Facebook signup page…</string>
     <string name="auto_create_stage_autofilling">Detecting supported form fields and filling profile details…</string>
-    <string name="auto_create_stage_awaiting_otp">Waiting for manual Email Verification OTP input.</string>
-    <string name="auto_create_stage_verifying_otp">Submitting verification code to X…</string>
+    <string name="auto_create_stage_awaiting_otp">Waiting for manual SMS Verification OTP input.</string>
+    <string name="auto_create_stage_verifying_otp">Submitting verification code to Facebook…</string>
     <string name="auto_create_stage_verification_required">Manual verification or CAPTCHA required. Complete it in the live WebView, then tap Check / Continue Step.</string>
-    <string name="auto_create_stage_completing">Applying saved Default Password and completing remaining supported steps…</string>
+    <string name="auto_create_stage_completing">Applying saved password and completing remaining supported steps…</string>
     <string name="auto_create_stage_completed">Account creation verified successfully! You can now add this account to Client Account Manager.</string>
     <string name="auto_create_filled_fields">Filled fields: %1$s</string>
     <string name="auto_create_error_password_missing">Default Password is not set. Add it in Account Automation settings before starting.</string>
-    <string name="auto_create_error_email_empty">Client email cannot be empty.</string>
-    <string name="auto_create_error_email_invalid">Please enter a valid email address.</string>
-    <string name="auto_create_error_otp_empty">Please enter the Email Verification OTP code.</string>
+    <string name="auto_create_error_email_empty">Phone number cannot be empty.</string>
+    <string name="auto_create_error_email_invalid">Please enter a valid phone number (7–15 digits).</string>
+    <string name="auto_create_error_otp_empty">Please enter the SMS Verification OTP code.</string>
     <string name="auto_create_error_otp_invalid">OTP appears invalid. Please check the code and re-enter it.</string>
     <string name="auto_create_error_network">No internet connection. Check your network and try again.</string>
-    <string name="auto_create_error_form_not_found">Supported form elements were not found yet. Open Live Verification to inspect or continue on X.</string>
-    <string name="auto_create_error_verification_pending">Verification is still pending. Please finish the required step on X first.</string>
+    <string name="auto_create_error_form_not_found">Supported form elements were not found yet. Open Live Verification to inspect or continue on Facebook.</string>
+    <string name="auto_create_error_verification_pending">Verification is still pending. Please finish the required step on Facebook first.</string>
     <string name="auto_create_error_creation_failed">Account creation could not be completed. %1$s</string>
     <string name="auto_create_success_title">Account Created Successfully</string>
-    <string name="auto_create_success_message">Your new account session is verified on X. Add it to Client Account Manager to organize and manage it separately. Client email and recovery remain under client control.</string>
-    <string name="auto_create_live_webview_title">Official X Verification</string>
+    <string name="auto_create_success_message">Your new account session is verified on Facebook. Add it to Client Account Manager to organize and manage it separately. Client phone number and recovery remain under client control.</string>
+    <string name="auto_create_live_webview_title">Official Facebook Verification</string>
     <string name="auto_create_live_webview_done">Done / Back</string>
-    <string name="auto_create_live_webview_hint">Complete any CAPTCHA, email prompt, or verification directly on X, then return to continue.</string>
-    <string name="auto_create_step_1_label">Validate password, email &amp; network</string>
-    <string name="auto_create_step_2_label">Open official X signup flow</string>
-    <string name="auto_create_step_3_label">Auto-fill name, username, birth date &amp; email</string>
-    <string name="auto_create_step_4_label">Enter Email OTP manually</string>
+    <string name="auto_create_live_webview_hint">Complete any CAPTCHA, SMS prompt, or verification directly on Facebook, then return to continue.</string>
+    <string name="auto_create_step_1_label">Validate password, phone number &amp; network</string>
+    <string name="auto_create_step_2_label">Open official Facebook signup flow</string>
+    <string name="auto_create_step_3_label">Auto-fill name, birth date, gender &amp; phone number</string>
+    <string name="auto_create_step_4_label">Enter SMS OTP manually</string>
     <string name="auto_create_step_5_label">Verify OTP / manual challenge if prompted</string>
-    <string name="auto_create_step_6_label">Apply Default Password &amp; finish signup</string>
+    <string name="auto_create_step_6_label">Apply password &amp; finish signup</string>
     <string name="auto_create_step_7_label">Verify completion &amp; save to Client Manager</string>
 
     <!-- 2FA Floating Popup -->
@@ -261,17 +295,17 @@
 
     <!-- Bulk Import Screen -->
     <string name="bulk_import_title">Bulk Client Import</string>
-    <string name="bulk_import_subtitle">Import 10+ client emails at once from Excel (.xlsx) or CSV (.csv). Column A should contain Client Email addresses.</string>
+    <string name="bulk_import_subtitle">Import 10+ client phone numbers at once from Excel (.xlsx) or CSV (.csv). Column A should contain Phone Numbers.</string>
     <string name="bulk_import_pick_button">Choose Excel or CSV File</string>
     <string name="bulk_import_format_title">Supported Sheet Format</string>
-    <string name="bulk_import_format_header">Column A — Client Email</string>
-    <string name="bulk_import_format_example">client1@example.com\nclient2@example.com\nclient3@example.com</string>
-    <string name="bulk_import_paste_title">Or Paste Email List</string>
-    <string name="bulk_import_paste_placeholder">One email per line…</string>
-    <string name="bulk_import_paste_action">Preview Pasted Emails</string>
+    <string name="bulk_import_format_header">Column A — Phone Number</string>
+    <string name="bulk_import_format_example">+8801712345678\n+8801812345679\n01912345680</string>
+    <string name="bulk_import_paste_title">Or Paste Number List</string>
+    <string name="bulk_import_paste_placeholder">One phone number per line…</string>
+    <string name="bulk_import_paste_action">Preview Pasted Numbers</string>
     <string name="bulk_import_privacy_note">Files are read safely on-device using Android document access. No storage permission is needed.</string>
     <string name="bulk_import_error_unsupported">Unsupported file type. Select an .xlsx or .csv file.</string>
-    <string name="bulk_import_error_empty">No emails were detected. Check Column A and try again.</string>
+    <string name="bulk_import_error_empty">No phone numbers were detected. Check Column A and try again.</string>
 
     <!-- Import Preview Screen -->
     <string name="import_preview_title">Import Preview</string>
@@ -281,9 +315,9 @@
     <string name="import_preview_row_valid">Ready</string>
     <string name="import_preview_row_dup_sheet">Duplicate in file</string>
     <string name="import_preview_row_dup_existing">Already exists</string>
-    <string name="import_preview_row_invalid">Invalid email</string>
+    <string name="import_preview_row_invalid">Invalid phone number</string>
     <string name="import_preview_continue">Generate Passwords (%1$d)</string>
-    <string name="import_preview_no_valid">Select at least one valid email to continue.</string>
+    <string name="import_preview_no_valid">Select at least one valid phone number to continue.</string>
     <string name="import_preview_remove_cd">Remove row</string>
 
     <!-- Password Generation Screen -->
@@ -303,7 +337,7 @@
     <!-- Bulk Queue Screen -->
     <string name="bulk_queue_title">Creation Queue</string>
     <string name="bulk_queue_empty_title">Queue Is Empty</string>
-    <string name="bulk_queue_empty_subtitle">Import client emails to generate unique passwords and queue guided account creation.</string>
+    <string name="bulk_queue_empty_subtitle">Import client phone numbers to generate unique passwords and queue guided account creation.</string>
     <string name="bulk_queue_start">Start Next</string>
     <string name="bulk_queue_pause">Pause</string>
     <string name="bulk_queue_resume">Resume</string>
@@ -322,7 +356,7 @@
     <string name="bulk_otp_title">OTP Verification</string>
     <string name="bulk_otp_isolated_note">This OTP applies strictly to Client #%1$d (%2$s). Switching clients resets the OTP field automatically.</string>
     <string name="bulk_otp_field_label">Verification Code (OTP)</string>
-    <string name="bulk_otp_field_placeholder">Enter code from client email</string>
+    <string name="bulk_otp_field_placeholder">Enter code from SMS</string>
     <string name="bulk_otp_verify_button">Verify OTP</string>
     <string name="bulk_otp_resend_button">Resend Code</string>
     <string name="bulk_otp_check_complete_button">Verify Completion</string>
@@ -357,11 +391,11 @@
     <string name="client_profile_bio_label">Bio</string>
     <string name="client_profile_bio_placeholder">Client bio description</string>
     <string name="client_profile_mark_complete">Mark Profile Setup Complete</string>
-    <string name="client_profile_open_x">Open X Profile Settings</string>
+    <string name="client_profile_open_x">Open Facebook Profile Settings</string>
     <string name="client_profile_saved_toast">Profile setup saved.</string>
     <string name="client_two_fa_title">2FA Setup</string>
     <string name="client_two_fa_isolated_note">Stored encrypted specifically for %1$s (@%2$s). Never shared with other clients.</string>
-    <string name="client_two_fa_open_x">Open X 2FA Settings</string>
+    <string name="client_two_fa_open_x">Open Facebook 2FA Settings</string>
     <string name="client_two_fa_save_complete">Save &amp; Mark 2FA Complete</string>
     <string name="client_two_fa_saved_toast">Client 2FA configuration saved.</string>
     <string name="client_two_fa_clear">Clear 2FA Secret</string>
@@ -372,7 +406,7 @@
     <string name="client_badge_2fa_pending">2FA Pending</string>
 
     <!-- Search & Filter -->
-    <string name="client_search_placeholder">Search email or @username…</string>
+    <string name="client_search_placeholder">Search number, UID, or @username…</string>
     <string name="filter_all">All</string>
     <string name="filter_completed">Completed</string>
     <string name="filter_pending">Pending</string>
@@ -387,17 +421,19 @@
     <string name="export_mode_selected">Export Selected (%1$d)</string>
     <string name="export_total_accounts">Total Selected Accounts: %1$d</string>
     <string name="export_format_label">File Format</string>
-    <string name="export_warning_banner">Sensitive Data Notice: Exported files contain account passwords in plain text so you can hand them to your client. Store and share exported files securely.</string>
+    <string name="export_warning_banner">Sensitive Data Notice: Exported files contain account passwords and full session cookies in plain text. Store and share exported files securely.</string>
     <string name="export_action_button">Export %1$d Account(s)</string>
-    <string name="export_confirm_title">Confirm Password Export</string>
-    <string name="export_confirm_message">You are about to export %1$d completed account(s) including Username, Password, and Email as a %2$s file. Continue?</string>
+    <string name="export_confirm_title">Confirm Password &amp; Cookie Export</string>
+    <string name="export_confirm_message">You are about to export %1$d completed account(s) including UID, Password, and Full Cookie as a %2$s file. Continue?</string>
     <string name="export_confirm_proceed">Confirm Export</string>
     <string name="export_success_title">Export Completed</string>
     <string name="export_success_location">Saved to: %1$s</string>
     <string name="export_error_none">Only successfully created accounts can be exported.</string>
     <string name="export_error_failed">Export failed: %1$s</string>
+    <string name="export_col_uid">UID</string>
     <string name="export_col_username">Username</string>
     <string name="export_col_password">Password</string>
+    <string name="export_col_cookie">Full Cookie</string>
     <string name="export_col_email">Email</string>
     <string name="toast_password_copied">Password Copied!</string>
     <string name="select_mode_toggle">Select</string>
@@ -411,7 +447,7 @@
     <string name="auto_create_single_card_subtitle">Create one client account with an auto-generated random password (-DD), guided signup form fill, Central OTP verification, and automatic Client Manager save.</string>
     <string name="auto_create_single_badge">1 Account</string>
     <string name="auto_create_bulk_card_title">Bulk Create</string>
-    <string name="auto_create_bulk_card_subtitle">Import Excel (.xlsx) or CSV (.csv) emails, generate unique passwords, run the persisted creation queue, monitor live progress, and export completed accounts.</string>
+    <string name="auto_create_bulk_card_subtitle">Import Excel (.xlsx) or CSV (.csv) phone numbers, generate unique passwords, run the persisted creation queue, monitor live progress, and export UID, Password &amp; Cookie.</string>
     <string name="auto_create_bulk_badge">10+ Accounts</string>
     <string name="auto_create_bulk_badge_active">%1$d / %2$d Done</string>
     <string name="auto_create_mode_open">Open Mode</string>
@@ -426,9 +462,9 @@
     <string name="single_apply_password_button">Fill Generated Password &amp; Continue</string>
     <string name="single_create_auto_saved_message">%1$s is verified and automatically added to Client Account Manager with an encrypted password and isolated WebView session.</string>
     <string name="single_create_open_client_manager">Open Client Account Manager</string>
-    <string name="auto_create_error_duplicate_email">This email already exists in Client Account Manager. Use a different client email.</string>
+    <string name="auto_create_error_duplicate_email">This phone number already exists in Client Account Manager. Use a different number.</string>
     <string name="auto_create_error_pw_gen_failed">Unable to generate a secure random password. Tap Regenerate and retry.</string>
-    <string name="auto_create_error_otp_send_failed">Unable to request OTP right now. Check connection or open Live Verification on X.</string>
+    <string name="auto_create_error_otp_send_failed">Unable to request OTP right now. Check connection or open Live Verification on Facebook.</string>
 
     <!-- Bulk Create Mode & Central OTP -->
     <string name="bulk_create_title">Bulk Create</string>
@@ -446,20 +482,20 @@
     <string name="otp_retry_send_button">Retry OTP</string>
     <string name="otp_resend_button">Resend OTP</string>
     <string name="otp_resend_cooldown">Resend in %1$ds</string>
-    <string name="otp_send_helper_invalid_email">Enter a valid email address to enable Send OTP.</string>
-    <string name="otp_input_locked_hint">Tap Send OTP (or complete X signup in Live View) to activate the 6-digit OTP field.</string>
+    <string name="otp_send_helper_invalid_email">Enter a valid phone number to enable Send OTP.</string>
+    <string name="otp_input_locked_hint">Tap Send OTP (or complete Facebook signup in Live View) to activate the 6-digit OTP field.</string>
     <string name="otp_field_6digit_placeholder">Enter 6-digit OTP code</string>
     <string name="bulk_queue_retry_otp">Retry OTP</string>
     <string name="bulk_queue_retry_client">Retry Client</string>
     <string name="bulk_otp_sent_banner">OTP Sent to %1$s. Enter the 6-digit code below and tap Verify &amp; Continue.</string>
 
-    <!-- Official X Signup Navigation & Live View Debug -->
+    <!-- Official Facebook Signup Navigation & Live View Debug -->
     <string name="action_open_signup_page">Open Signup Page</string>
     <string name="action_retry_navigation">Retry Navigation</string>
-    <string name="otp_resend_instructions">Need a new code? Open Live View and use X\'s official verification screen to send or resend your email code.</string>
-    <string name="auto_create_error_login_page">X opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.</string>
-    <string name="auto_create_error_signup_unavailable">Official X Signup Page is not open yet. Tap Open Signup Page or Retry Navigation.</string>
+    <string name="otp_resend_instructions">Need a new code? Open Live View and use Facebook\'s official verification screen to send or resend your SMS code.</string>
+    <string name="auto_create_error_login_page">Facebook opened the Login Page instead of the Signup Page. Tap Retry Navigation or Open Signup Page.</string>
+    <string name="auto_create_error_signup_unavailable">Official Facebook Signup Page is not open yet. Tap Open Signup Page or Retry Navigation.</string>
     <string name="live_view_state_label">Page State: %1$s</string>
     <string name="live_view_url_label">URL: %1$s</string>
-    <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open X\'s Signup Page.</string>
+    <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open Facebook\'s Signup Page.</string>
 </resources>

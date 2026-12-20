@@ -216,9 +216,9 @@ fun ExportPreviewScreen(
         // Column header row
         Surface(color = SecondarySurfaceDark, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
           Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(stringResource(R.string.export_col_username), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.export_col_password), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.export_col_email), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(1.3f))
+            Text(stringResource(R.string.export_col_uid), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(0.95f))
+            Text(stringResource(R.string.export_col_password), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(0.95f))
+            Text(stringResource(R.string.export_col_cookie), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AccentBlue, modifier = Modifier.weight(1.4f))
           }
         }
       }
@@ -233,12 +233,12 @@ fun ExportPreviewScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Text(
-              text = row.username,
-              style = MaterialTheme.typography.bodySmall,
+              text = row.uid.ifBlank { "—" },
+              style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
               color = PrimaryTextWhite,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(0.95f),
             )
             Text(
               text = if (row.password.isBlank()) "—" else if (revealPasswords) row.password else "••••••••",
@@ -246,15 +246,15 @@ fun ExportPreviewScreen(
               color = SecondaryTextGray,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(0.95f),
             )
             Text(
-              text = row.email,
-              style = MaterialTheme.typography.bodySmall,
+              text = if (row.fullCookie.isBlank()) "—" else if (revealPasswords) row.fullCookie else "••••••••••••",
+              style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
               color = SecondaryTextGray,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1.3f),
+              modifier = Modifier.weight(1.4f),
             )
           }
           HorizontalDivider(thickness = 1.dp, color = DividerSubtle)
@@ -297,7 +297,7 @@ fun ExportPreviewScreen(
               BulkSpreadsheetCodec.buildExportFilename(
                 format = selectedFormat,
                 mode = mode,
-                singleUsername = rows.firstOrNull()?.username,
+                singleUsername = rows.firstOrNull()?.uid?.ifBlank { rows.firstOrNull()?.username },
               )
             createDocumentLauncher.launch(suggested)
           },

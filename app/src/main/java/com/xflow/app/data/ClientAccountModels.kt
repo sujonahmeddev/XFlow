@@ -11,7 +11,7 @@ data class ClientAccount(
   val processSlot: Int,
   val webviewDataSuffix: String,
   val isConnected: Boolean = false,
-  val lastVisitedUrl: String = "https://x.com",
+  val lastVisitedUrl: String = "https://m.facebook.com",
   val createdAtMillis: Long = System.currentTimeMillis(),
   val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {
@@ -26,7 +26,7 @@ data class ClientAccount(
           "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
         parts.size == 1 -> parts[0].take(2).uppercase()
         username.isNotBlank() -> username.take(2).uppercase()
-        else -> "X"
+        else -> "FB"
       }
     }
 }

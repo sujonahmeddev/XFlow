@@ -62,6 +62,7 @@ class BulkWorkspaceCoordinator(
   private val scope: CoroutineScope,
   private val bulkRepository: BulkClientRepository?,
   private val getClients: () -> List<ClientAccount>,
+  private val getActiveSessionCredentials: () -> Triple<String?, String, String> = { Triple(null, "", "") },
 ) {
   private val _state = MutableStateFlow(BulkWorkspaceUiState())
   val state: StateFlow<BulkWorkspaceUiState> = _state.asStateFlow()
@@ -189,7 +190,7 @@ class BulkWorkspaceCoordinator(
         trimmed.lines().mapIndexed { index, line -> (index + 1) to line.trim() }.filter { it.second.isNotEmpty() }
       val result =
         BulkSpreadsheetCodec.classifyRows(
-          fileName = "Pasted Email List",
+          fileName = "Pasted Phone List",
           format = BulkSheetFormat.CSV,
           rawCells = rawCells,
           existingEmails = existingEmails,
@@ -459,7 +460,15 @@ class BulkWorkspaceCoordinator(
   fun openExportPreview(mode: ExportMode, targetIds: Set<String>?) {
     val repo = bulkRepository ?: return
     scope.launch {
-      val rows = repo.buildExportRows(getClients(), targetIds)
+      val (activeClientId, liveUid, liveCookie) = getActiveSessionCredentials()
+      val rows =
+        repo.buildExportRows(
+          clients = getClients(),
+          targetIds = targetIds,
+          activeClientId = activeClientId,
+          liveUid = liveUid,
+          liveCookie = liveCookie,
+        )
       _state.update {
         it.copy(
           route = BulkOverlayRoute.EXPORT_PREVIEW,

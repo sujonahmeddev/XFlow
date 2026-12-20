@@ -35,8 +35,8 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -252,7 +252,7 @@ fun AutoAccountCreateScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Icon(
-                imageVector = Icons.Outlined.Email,
+                imageVector = Icons.Outlined.Phone,
                 contentDescription = null,
                 tint = AccentBlue,
                 modifier = Modifier.size(20.dp),
@@ -272,7 +272,7 @@ fun AutoAccountCreateScreen(
               supportingText = {
                 Text(
                   text =
-                    if (!AutomationInputValidator.isValidEmail(state.email)) {
+                    if (!AutomationInputValidator.isValidPhoneNumber(state.email)) {
                       stringResource(R.string.otp_send_helper_invalid_email)
                     } else {
                       stringResource(R.string.auto_create_email_helper)
@@ -283,15 +283,16 @@ fun AutoAccountCreateScreen(
               isError = state.emailError,
               singleLine = true,
               keyboardOptions =
-                KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
               colors = fieldColors,
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.fillMaxWidth().testTag("auto_create_email_input"),
             )
 
-            val isEmailValid = AutomationInputValidator.isValidEmail(state.email)
+            val isEmailValid = AutomationInputValidator.isValidPhoneNumber(state.email)
             val alreadySentForEmail =
-              state.otpSentForEmail.equals(state.email.trim(), ignoreCase = true) &&
+              AutomationInputValidator.normalizePhoneNumber(state.otpSentForEmail)
+                .let { it.isNotBlank() && it == AutomationInputValidator.normalizePhoneNumber(state.email) } &&
                 (state.otpStatus == BulkOtpStatus.OTP_SENT ||
                   state.otpStatus == BulkOtpStatus.PENDING ||
                   state.otpStatus == BulkOtpStatus.VERIFYING ||
@@ -608,7 +609,7 @@ fun AutoAccountCreateScreen(
           resendInstructions = stringResource(R.string.otp_resend_instructions),
           isBusy = state.isBusy,
           isSendingOtp = state.otpSending,
-          canSendOtp = AutomationInputValidator.isValidEmail(state.email),
+          canSendOtp = AutomationInputValidator.isValidPhoneNumber(state.email),
           isOtpInputEnabled = state.isOtpInputActive,
           resendCooldownSeconds = state.otpResendCooldownSeconds,
           isError = state.otpError || state.hasLoginRedirectError,

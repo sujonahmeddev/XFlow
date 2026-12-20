@@ -87,17 +87,29 @@ import com.xflow.app.ui.theme.SecondaryTextGray
 import com.xflow.app.ui.theme.SurfaceDark
 
 object XFlowUrls {
-  const val HOME = "https://x.com"
-  const val TWO_FACTOR_SECURITY = "https://x.com/settings/security_and_account_access"
+  const val HOME = "https://m.facebook.com"
+  const val TWO_FACTOR_SECURITY = "https://accountscenter.facebook.com/password_and_security/two_factor"
 
-  fun profileUrl(username: String): String = "https://x.com/$username"
+  fun profileUrl(usernameOrUid: String): String {
+    val clean = usernameOrUid.trim().removePrefix("@")
+    return when {
+      clean.isEmpty() -> "https://m.facebook.com/profile.php"
+      clean.all { it.isDigit() } -> "https://m.facebook.com/profile.php?id=$clean"
+      else -> "https://m.facebook.com/$clean"
+    }
+  }
 
   fun isHomeUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
     val uri = Uri.parse(url)
     val host = uri.host?.lowercase() ?: return false
-    val path = uri.path?.trimEnd('/').orEmpty()
-    return isXHost(host) && (path.isEmpty() || path == "/home")
+    val path = uri.path?.trimEnd('/').orEmpty().lowercase()
+    val isMainFbHost =
+      host == "facebook.com" ||
+        host == "m.facebook.com" ||
+        host == "www.facebook.com" ||
+        host == "mbasic.facebook.com"
+    return isMainFbHost && (path.isEmpty() || path == "/home.php" || path == "/home")
   }
 
   fun isAllowedInAppUrl(url: String?): Boolean {
@@ -106,8 +118,14 @@ object XFlowUrls {
     val scheme = uri.scheme?.lowercase() ?: return false
     if (scheme != "https") return false
     val host = uri.host?.lowercase() ?: return false
-    return isXHost(host) ||
-      host == "t.co" ||
+    return isFacebookHost(host) ||
+      host == "fb.com" ||
+      host.endsWith(".fb.com") ||
+      host == "meta.com" ||
+      host.endsWith(".meta.com") ||
+      host.endsWith(".fbcdn.net") ||
+      host.endsWith(".fbsbx.com") ||
+      host.endsWith(".messenger.com") ||
       host == "accounts.google.com" ||
       host.endsWith(".accounts.google.com") ||
       host == "appleid.apple.com" ||
@@ -117,11 +135,8 @@ object XFlowUrls {
       host.endsWith(".funcaptcha.com")
   }
 
-  private fun isXHost(host: String): Boolean {
-    return host == "x.com" ||
-      host.endsWith(".x.com") ||
-      host == "twitter.com" ||
-      host.endsWith(".twitter.com")
+  private fun isFacebookHost(host: String): Boolean {
+    return host == "facebook.com" || host.endsWith(".facebook.com")
   }
 }
 
@@ -400,10 +415,100 @@ class XWebViewController(
     }
   }
 
+  fun readSessionCookies(): String {
+    return try {
+      val cm = CookieManager.getInstance()
+      val merged = LinkedHashMap<String, String>()
+      listOf(
+          cm.getCookie(XFlowUrls.HOME).orEmpty(),
+          cm.getCookie("https://www.facebook.com").orEmpty(),
+        )
+        .forEach { raw ->
+          raw.split(';').forEach { part ->
+            val idx = part.indexOf('=')
+            if (idx > 0) {
+              val key = part.substring(0, idx).trim()
+              val value = part.substring(idx + 1).trim()
+              if (key.isNotEmpty()) {
+                merged[key] = value
+              }
+            }
+          }
+        }
+      merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    } catch (_: Exception) {
+      ""
+    }
+  }
+
+  fun extractFacebookUid(cookieHeader: String = readSessionCookies()): String {
+    if (cookieHeader.isBlank()) return ""
+    cookieHeader.split(';').forEach { part ->
+      val idx = part.indexOf('=')
+      if (idx > 0) {
+        val key = part.substring(0, idx).trim()
+        val value = part.substring(idx + 1).trim()
+        if (key == "c_user" && value.isNotEmpty() && value.all { it.isDigit() }) {
+          return value
+        }
+      }
+    }
+    return ""
+  }
+
+  fun importSessionCookies(rawCookieString: String, onDone: (Int) -> Unit = {}) {
+    val pairs =
+      rawCookieString
+        .replace('\n', ';')
+        .replace('\r', ';')
+        .split(';')
+        .mapNotNull { part ->
+          val idx = part.indexOf('=')
+          if (idx <= 0) return@mapNotNull null
+          val name = part.substring(0, idx).trim()
+          val value = part.substring(idx + 1).trim()
+          if (name.isEmpty() || value.isEmpty() || name.contains(' ')) return@mapNotNull null
+          name to value
+        }
+    if (pairs.isEmpty()) {
+      onDone(0)
+      return
+    }
+    try {
+      val cm = CookieManager.getInstance()
+      cm.setAcceptCookie(true)
+      val domains = listOf("https://m.facebook.com", "https://www.facebook.com")
+      var applied = 0
+      pairs.forEach { (name, value) ->
+        val cookieHeader = "$name=$value; Domain=.facebook.com; Path=/; Secure"
+        domains.forEach { url -> cm.setCookie(url, cookieHeader) }
+        applied++
+      }
+      cm.flush()
+      reloadCurrentPage(bypassDebounce = true)
+      onDone(applied)
+    } catch (_: Exception) {
+      onDone(0)
+    }
+  }
+
+  fun clearSessionCookies(onDone: () -> Unit = {}) {
+    try {
+      val cm = CookieManager.getInstance()
+      cm.removeAllCookies {
+        cm.flush()
+        reloadCurrentPage(bypassDebounce = true)
+        onDone()
+      }
+    } catch (_: Exception) {
+      onDone()
+    }
+  }
+
   fun isXSessionConnected(): Boolean {
     return try {
-      val cookies = CookieManager.getInstance().getCookie(XFlowUrls.HOME).orEmpty()
-      cookies.contains("auth_token=") || cookies.contains("twid=")
+      val cookies = readSessionCookies()
+      cookies.contains("c_user=") || cookies.contains("xs=")
     } catch (_: Exception) {
       false
     }

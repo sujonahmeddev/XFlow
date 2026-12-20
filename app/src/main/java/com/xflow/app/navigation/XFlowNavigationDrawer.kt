@@ -165,7 +165,7 @@ private fun NavigationDrawerContent(
     when {
       activeClient != null -> activeClient.initials
       hasUsername -> normalizedUsername.take(2).uppercase()
-      else -> "X"
+      else -> "FB"
     }
 
   var isOtherXExpanded by rememberSaveable { mutableStateOf(false) }

@@ -104,7 +104,7 @@ class XFlowRobolectricTest {
   @Test
   fun `branding and package configuration match XFlow specification`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    assertEquals("XFlow", context.getString(R.string.app_name))
+    assertEquals("FBFlow", context.getString(R.string.app_name))
     assertEquals("com.xflow.app", context.packageName)
     assertEquals(
       ClientSlot1Activity::class.java,
@@ -138,7 +138,7 @@ class XFlowRobolectricTest {
       assertNotEquals(acme.processSlot, beta.processSlot)
       assertNotEquals(acme.webviewDataSuffix, beta.webviewDataSuffix)
       repo1.setActiveClient(acme.id)
-      repo1.updateClientSessionState(acme.id, "https://x.com/acme_dev", true)
+      repo1.updateClientSessionState(acme.id, "https://www.facebook.com/acme_dev", true)
 
       // Reopen repository from disk
       val ds2 =
@@ -153,7 +153,7 @@ class XFlowRobolectricTest {
       val restored = repo2.state.value
       assertEquals(2, restored.clients.size)
       assertEquals(acme.id, restored.activeClientId)
-      assertEquals("https://x.com/acme_dev", restored.activeClient?.lastVisitedUrl)
+      assertEquals("https://www.facebook.com/acme_dev", restored.activeClient?.lastVisitedUrl)
       assertTrue(restored.activeClient?.isConnected == true)
 
       // Removing Acme cleans only Acme's slot and preserves Beta completely
@@ -223,7 +223,7 @@ class XFlowRobolectricTest {
       composeTestRule.onNodeWithTag("drawer_open_profile_button").performClick()
       composeTestRule.waitForIdle()
       assertEquals(XFlowTab.PROFILE, viewModel.uiState.value.currentTab)
-      assertEquals("https://x.com/xflow_owner", viewModel.webViewController.currentUrl)
+      assertEquals("https://m.facebook.com/xflow_owner", viewModel.webViewController.currentUrl)
     } finally {
       userFile.delete()
       clientFile.delete()
@@ -342,10 +342,10 @@ class XFlowRobolectricTest {
       }
 
       // Commit a session URL under Client 1
-      viewModel.webViewController.onPageStarted("https://x.com/acme_dev")
-      viewModel.webViewController.onPageFinished("https://x.com/acme_dev")
+      viewModel.webViewController.onPageStarted("https://www.facebook.com/acme_dev")
+      viewModel.webViewController.onPageFinished("https://www.facebook.com/acme_dev")
       waitForMainCondition {
-        viewModel.uiState.value.activeClient?.lastVisitedUrl == "https://x.com/acme_dev"
+        viewModel.uiState.value.activeClient?.lastVisitedUrl == "https://www.facebook.com/acme_dev"
       }
 
       // Open Drawer -> shows Client 1's handle @acme_dev
@@ -369,7 +369,7 @@ class XFlowRobolectricTest {
         viewModel.webViewController.currentUrl == XFlowUrls.HOME
       }
       assertEquals(
-        "https://x.com/acme_dev",
+        "https://www.facebook.com/acme_dev",
         viewModel.uiState.value.clients.first { it.id == client1.id }.lastVisitedUrl,
       )
 
@@ -439,19 +439,25 @@ class XFlowRobolectricTest {
       assertTrue(CookieManager.getInstance().acceptCookie())
 
       // Home double-tap reload preserves current URL & blocks duplicate reload within 700ms
-      controller.onPageStarted("https://x.com/explore")
-      controller.onPageFinished("https://x.com/explore")
+      controller.onPageStarted("https://m.facebook.com/watch")
+      controller.onPageFinished("https://m.facebook.com/watch")
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("nav_tab_home").performTouchInput { doubleClick() }
       composeTestRule.mainClock.advanceTimeBy(500L)
       composeTestRule.waitForIdle()
       assertEquals(1, controller.reloadCount)
-      assertEquals("https://x.com/explore", controller.currentUrl)
+      assertEquals("https://m.facebook.com/watch", controller.currentUrl)
       assertTrue(controller.isLoading)
 
       nowMillis += 200L
       viewModel.onHomeDoubleTap()
       assertEquals(1, controller.reloadCount)
+
+      // Cookie Management tab navigation (Home -> Cookie -> 2FA -> Profile)
+      composeTestRule.onNodeWithTag("nav_tab_cookie").performClick()
+      composeTestRule.waitForIdle()
+      assertEquals(XFlowTab.COOKIE, viewModel.uiState.value.currentTab)
+      composeTestRule.onNodeWithTag("cookie_management_screen").assertIsDisplayed()
 
       // 2FA tab navigation
       composeTestRule.onNodeWithTag("nav_tab_2fa").performClick()
@@ -466,27 +472,32 @@ class XFlowRobolectricTest {
       assertEquals(XFlowTab.HOME, viewModel.uiState.value.currentTab)
       assertEquals(1, controller.reloadCount)
 
-      // Profile prompt -> save -> double-tap copies @username without leaving Home
+      // Single-tap Profile opens Facebook profile page directly (even without username dialog)
       composeTestRule.onNodeWithTag("nav_tab_profile").performTouchInput { click() }
       composeTestRule.mainClock.advanceTimeBy(500L)
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("username_input_field").performTextInput("  @username123 ")
-      composeTestRule.onNodeWithTag("username_save_button").performClick()
-      composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-        viewModel.uiState.value.username == "username123"
-      }
+      assertEquals(XFlowTab.PROFILE, viewModel.uiState.value.currentTab)
+      assertEquals("https://m.facebook.com/profile.php", controller.currentUrl)
+
+      // Seed c_user UID cookie and return to Home
+      CookieManager.getInstance().setCookie("https://m.facebook.com", "c_user=100098765432100; xs=test_xs")
+      assertEquals("100098765432100", controller.extractFacebookUid(controller.readSessionCookies()))
       composeTestRule.onNodeWithTag("nav_tab_home").performClick()
       composeTestRule.mainClock.advanceTimeBy(500L)
       composeTestRule.waitForIdle()
       assertEquals(XFlowTab.HOME, viewModel.uiState.value.currentTab)
 
+      // Double-tap Profile copies UID and shows UID copy dialog without leaving Home
       composeTestRule.onNodeWithTag("nav_tab_profile").performTouchInput { doubleClick() }
       composeTestRule.mainClock.advanceTimeBy(500L)
       composeTestRule.waitForIdle()
       assertEquals(XFlowTab.HOME, viewModel.uiState.value.currentTab)
+      assertTrue(viewModel.uiState.value.isUidDialogVisible)
+      composeTestRule.onNodeWithTag("uid_copy_dialog_value").assertIsDisplayed()
       val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      assertEquals("@username123", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-      assertEquals("Username Copied!", ShadowToast.getTextOfLatestToast())
+      assertEquals("100098765432100", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+      assertEquals("UID Copied!", ShadowToast.getTextOfLatestToast())
+      viewModel.dismissUidDialog()
 
       // Activity Bundle state save & restore
       val bundle = Bundle()

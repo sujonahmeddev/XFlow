@@ -160,7 +160,7 @@ class BulkQueueController(
           lastError = null,
           isBusy = true,
           isCaptchaChallengeActive = false,
-          statusMessage = "Sending OTP request via X signup for Client #${item.clientNumber} (${item.email})…",
+          statusMessage = "Sending OTP request via Facebook signup for Client #${item.clientNumber} (${item.email})…",
         )
       }
 
@@ -205,11 +205,7 @@ class BulkQueueController(
     }
 
     val webView = webViewController.webView
-    if (
-      webView != null &&
-        XAccountAutomationBridge.isTrustedAccountHost(webView.url) &&
-        webView.url.orEmpty().contains("/i/flow/signup", ignoreCase = true)
-    ) {
+    if (webView != null && XAccountAutomationBridge.isOfficialSignupUrl(webView.url)) {
       pollAttemptCount = 0
       isPollingActive = true
       _state.update {
@@ -239,7 +235,7 @@ class BulkQueueController(
                 activeSendingOtp = false,
                 isBusy = false,
                 activeOtpStatus = BulkOtpStatus.OTP_SENT,
-                resendStatusMessage = "OTP resend requested for ${it.activeEmail}. Check inbox.",
+                resendStatusMessage = "OTP resend requested for ${it.activeEmail}. Check SMS messages.",
               )
             }
           } else {
@@ -397,7 +393,7 @@ class BulkQueueController(
     if (!XAccountAutomationBridge.isTrustedAccountHost(url)) {
       awaitingSignupPageLoad = false
       cancelPolling()
-      failItem(activeId, "Blocked automation outside official X domain.", BulkOtpStatus.REQUEST_FAILED)
+      failItem(activeId, "Blocked automation outside official Facebook domain.", BulkOtpStatus.REQUEST_FAILED)
       return
     }
     if (awaitingSignupPageLoad) {
@@ -437,7 +433,7 @@ class BulkQueueController(
     cancelPolling()
     failItem(
       activeId,
-      "X signup page failed to load (${description.ifBlank { "network error" }}). Tap Retry OTP.",
+      "Facebook signup page failed to load (${description.ifBlank { "network error" }}). Tap Retry OTP.",
       BulkOtpStatus.REQUEST_FAILED,
     )
   }
@@ -452,7 +448,7 @@ class BulkQueueController(
           cancelPolling()
           failItem(
             itemId,
-            "X signup page timed out while loading. Check connection and tap Retry OTP.",
+            "Facebook signup page timed out while loading. Check connection and tap Retry OTP.",
             BulkOtpStatus.REQUEST_FAILED,
           )
         }
@@ -466,7 +462,7 @@ class BulkQueueController(
       cancelPolling()
       failItem(
         itemId,
-        "Official X signup page is not loaded. Open Live View or tap Retry OTP.",
+        "Official Facebook signup page is not loaded. Open Live View or tap Retry OTP.",
         BulkOtpStatus.REQUEST_FAILED,
       )
       return
@@ -519,13 +515,13 @@ class BulkQueueController(
     when {
       !result.isAllowedHost -> {
         cancelPolling()
-        failItem(itemId, "Blocked automation outside official X domain.", BulkOtpStatus.REQUEST_FAILED)
+        failItem(itemId, "Blocked automation outside official Facebook domain.", BulkOtpStatus.REQUEST_FAILED)
       }
       result.isLoginPage && !result.hasNameField && !result.hasBirthDateSelects -> {
         cancelPolling()
         failItem(
           itemId,
-          "X opened the Login Page instead of the Signup Page. Open Live View and navigate to Signup.",
+          "Facebook opened the Login Page instead of the Signup Page. Open Live View and navigate to Signup.",
           BulkOtpStatus.REQUEST_FAILED,
         )
       }
@@ -582,14 +578,14 @@ class BulkQueueController(
           }
         }
       }
-      result.clickedCreateAccount || result.clickedUseEmail || result.clickedPrimaryAction -> {
+      result.clickedCreateAccount || result.clickedUseEmail || result.clickedUsePhone || result.clickedPrimaryAction -> {
         if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
           scheduleNextPoll(itemId, delayMs = STEP_TRANSITION_DELAY_MS)
         } else {
           cancelPolling()
           failItem(
             itemId,
-            "X did not confirm the OTP screen yet. Check Live View and tap Retry OTP.",
+            "Facebook did not confirm the OTP screen yet. Check Live View and tap Retry OTP.",
             BulkOtpStatus.REQUEST_FAILED,
           )
         }
@@ -619,7 +615,7 @@ class BulkQueueController(
     }
     val cleanedOtp = current.otpInput.trim()
     if (cleanedOtp.isEmpty()) {
-      _state.update { it.copy(otpErrorMessage = "Please enter the email verification OTP.") }
+      _state.update { it.copy(otpErrorMessage = "Please enter the SMS verification OTP.") }
       return
     }
     if (!AutomationInputValidator.isValidOtp(cleanedOtp)) {
@@ -645,7 +641,7 @@ class BulkQueueController(
       _state.update {
         it.copy(
           activeOtpStatus = BulkOtpStatus.FAILED,
-          otpErrorMessage = "Open Live View on X first so OTP can be submitted safely.",
+          otpErrorMessage = "Open Live View on Facebook first so OTP can be submitted safely.",
         )
       }
       return
@@ -681,7 +677,7 @@ class BulkQueueController(
             it.copy(
               isBusy = false,
               activeOtpStatus = BulkOtpStatus.FAILED,
-              otpErrorMessage = "Blocked submission outside X.",
+              otpErrorMessage = "Blocked submission outside Facebook.",
             )
           }
         }
@@ -699,7 +695,7 @@ class BulkQueueController(
               isBusy = false,
               activeOtpStatus = BulkOtpStatus.PENDING,
               isCaptchaChallengeActive = true,
-              otpErrorMessage = "Complete the CAPTCHA/verification on X Live View, then continue.",
+              otpErrorMessage = "Complete the CAPTCHA/verification on Facebook Live View, then continue.",
             )
           }
         }
@@ -776,7 +772,7 @@ class BulkQueueController(
     val webView = webViewController.webView
     if (webView == null || !XAccountAutomationBridge.isTrustedAccountHost(webView.url)) {
       _state.update {
-        it.copy(lastError = "Open Live View on X to finish verification before completing.")
+        it.copy(lastError = "Open Live View on Facebook to finish verification before completing.")
       }
       return
     }
@@ -791,7 +787,7 @@ class BulkQueueController(
             it.copy(
               isBusy = false,
               isCaptchaChallengeActive = true,
-              lastError = "CAPTCHA/verification is still pending on X.",
+              lastError = "CAPTCHA/verification is still pending on Facebook.",
             )
           }
         }
@@ -802,7 +798,7 @@ class BulkQueueController(
           _state.update {
             it.copy(
               isBusy = false,
-              lastError = "Account creation is not verified complete yet. Finish verification on X first.",
+              lastError = "Account creation is not verified complete yet. Finish verification on Facebook first.",
             )
           }
         }
@@ -836,7 +832,7 @@ class BulkQueueController(
             _state.update {
               it.copy(
                 isBusy = false,
-                statusMessage = "Password step updated. Finish any remaining prompt on X, then tap Verify Completion.",
+                statusMessage = "Password step updated. Finish any remaining prompt on Facebook, then tap Verify Completion.",
               )
             }
           }
@@ -883,7 +879,7 @@ class BulkQueueController(
               clientName = entity.displayName.ifBlank { finalUsername.ifBlank { "Client #${entity.clientNumber}" } },
               username = finalUsername.ifBlank { "client${entity.clientNumber}" },
               email = entity.email,
-              notes = "Created via XFlow Bulk Queue (#${entity.clientNumber})",
+              notes = "Created via FBFlow Bulk Queue (#${entity.clientNumber})",
             )
           }
         linkedClientId = createdAccount.id
@@ -891,6 +887,15 @@ class BulkQueueController(
       }
 
       if (linkedClientId != null) {
+        val liveCookies = webViewController.readSessionCookies()
+        val liveUid = webViewController.extractFacebookUid(liveCookies)
+        if (liveUid.isNotBlank() || liveCookies.isNotBlank()) {
+          repo.saveClientSessionCredentials(
+            clientId = linkedClientId,
+            uid = liveUid,
+            fullCookie = liveCookies,
+          )
+        }
         repo.linkQueueItemToClient(
           queueItemId = itemId,
           clientId = linkedClientId,

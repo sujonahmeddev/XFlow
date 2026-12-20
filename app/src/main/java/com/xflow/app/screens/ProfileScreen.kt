@@ -8,6 +8,6 @@ import androidx.compose.ui.platform.testTag
 
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier) {
-  // Profile displays the configured user's X profile directly inside the shared WebView.
+  // Profile displays the configured user's Facebook profile directly inside the shared WebView.
   Box(modifier = modifier.fillMaxSize().testTag("profile_screen"))
 }

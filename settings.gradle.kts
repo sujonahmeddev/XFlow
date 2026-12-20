@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "XFlow"
+rootProject.name = "FBFlow"
 
 include(":app")

@@ -136,9 +136,11 @@ enum class ExportMode {
 data class ExportRow(
   val clientId: String,
   val clientName: String,
-  val username: String,
+  val uid: String,
   val password: String,
-  val email: String,
+  val fullCookie: String,
+  val username: String = "",
+  val email: String = "",
 )
 
 data class ClientMetaUi(
@@ -150,6 +152,8 @@ data class ClientMetaUi(
   val twoFactorSetupStatus: SetupCompletionStatus = SetupCompletionStatus.PENDING,
   val hasPassword: Boolean = false,
   val hasTotpSecret: Boolean = false,
+  val hasCookie: Boolean = false,
+  val uid: String = "",
   val bio: String = "",
   val profilePictureUri: String = "",
   val createdAtMillis: Long = 0L,

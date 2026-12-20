@@ -8,6 +8,6 @@ import androidx.compose.ui.platform.testTag
 
 @Composable
 fun TwoFactorScreen(modifier: Modifier = Modifier) {
-  // 2FA displays X's official security and account access page directly inside the shared WebView.
+  // 2FA displays Facebook's official security and account access page directly inside the shared WebView.
   Box(modifier = modifier.fillMaxSize().testTag("two_factor_screen"))
 }

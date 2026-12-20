@@ -11,8 +11,8 @@ class UsernameNormalizerTest {
   @Test
   fun `normalize strips at prefix and surrounding spaces`() {
     assertEquals("username123", UsernameNormalizer.normalize("  @username123  "))
-    assertEquals("xflow_user", UsernameNormalizer.normalize("@@  xflow_user "))
-    assertEquals("elonmusk", UsernameNormalizer.normalize("elonmusk"))
+    assertEquals("fbflow_user", UsernameNormalizer.normalize("@@  fbflow_user "))
+    assertEquals("john.doe.99", UsernameNormalizer.normalize("john.doe.99"))
   }
 
   @Test
@@ -21,15 +21,18 @@ class UsernameNormalizerTest {
     assertEquals(UsernameValidationResult.Empty, UsernameNormalizer.validate("@"))
     assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("bad user"))
     assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("user!name"))
-    assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("1234567890123456"))
+    assertEquals(UsernameValidationResult.Invalid, UsernameNormalizer.validate("a".repeat(51)))
   }
 
   @Test
   fun `validate accepts valid handles and formats display handle and url`() {
-    val result = UsernameNormalizer.validate(" @XFlow_App99 ")
-    assertEquals(UsernameValidationResult.Valid("XFlow_App99"), result)
-    assertEquals("@XFlow_App99", UsernameNormalizer.toDisplayHandle("XFlow_App99"))
-    assertEquals("https://x.com/XFlow_App99", UsernameNormalizer.toProfileUrl("@XFlow_App99"))
+    val result = UsernameNormalizer.validate(" @FBFlow.App_99 ")
+    assertEquals(UsernameValidationResult.Valid("FBFlow.App_99"), result)
+    assertEquals("@FBFlow.App_99", UsernameNormalizer.toDisplayHandle("FBFlow.App_99"))
+    assertEquals(
+      "https://www.facebook.com/FBFlow.App_99",
+      UsernameNormalizer.toProfileUrl("@FBFlow.App_99"),
+    )
     assertNull(UsernameNormalizer.toProfileUrl(""))
   }
 }

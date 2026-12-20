@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -130,34 +132,31 @@ fun XLogoMark(modifier: Modifier = Modifier) {
   Canvas(modifier = modifier.semantics { contentDescription = cdLogo }) {
     val w = size.width
     val h = size.height
-    val strokeWidth = w * 0.14f
+    val radius = w * 0.24f
 
-    // Crisp geometric X mark with subtle blue flow accent
-    val primaryPath =
-      Path().apply {
-        moveTo(w * 0.16f, h * 0.16f)
-        lineTo(w * 0.84f, h * 0.84f)
-      }
-    val crossPath =
-      Path().apply {
-        moveTo(w * 0.84f, h * 0.16f)
-        lineTo(w * 0.16f, h * 0.84f)
-      }
-    drawPath(
-      path = primaryPath,
-      color = PrimaryTextWhite,
-      style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+    // Crisp Facebook Blue rounded badge with geometric white "f" flow mark
+    drawRoundRect(
+      color = AccentBlue,
+      cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+      size = size,
     )
+    val strokeWidth = w * 0.145f
+    val fPath =
+      Path().apply {
+        moveTo(w * 0.56f, h * 0.88f)
+        lineTo(w * 0.56f, h * 0.40f)
+        quadraticTo(w * 0.56f, h * 0.22f, w * 0.74f, h * 0.22f)
+      }
     drawPath(
-      path = crossPath,
+      path = fPath,
       color = PrimaryTextWhite,
       style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
     )
     drawLine(
-      color = AccentBlue,
-      start = Offset(w * 0.18f, h * 0.62f),
-      end = Offset(w * 0.82f, h * 0.38f),
-      strokeWidth = strokeWidth * 0.6f,
+      color = PrimaryTextWhite,
+      start = Offset(w * 0.36f, h * 0.52f),
+      end = Offset(w * 0.74f, h * 0.52f),
+      strokeWidth = strokeWidth * 0.88f,
       cap = StrokeCap.Round,
     )
   }
@@ -168,6 +167,7 @@ fun XFlowBottomNavigation(
   currentTab: XFlowTab,
   onSelectHome: () -> Unit,
   onHomeDoubleTap: () -> Unit,
+  onSelectCookie: () -> Unit,
   onSelectTwoFactor: () -> Unit,
   onProfileSingleTap: () -> Unit,
   onProfileDoubleTap: () -> Unit,
@@ -184,7 +184,7 @@ fun XFlowBottomNavigation(
           Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .height(68.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -197,6 +197,17 @@ fun XFlowBottomNavigation(
           testTag = "nav_tab_home",
           onSingleTap = onSelectHome,
           onDoubleTap = onHomeDoubleTap,
+          modifier = Modifier.weight(1f),
+        )
+        NavTabItem(
+          label = stringResource(R.string.nav_cookie),
+          contentDesc = stringResource(R.string.cd_nav_cookie),
+          selectedIcon = Icons.Filled.Cookie,
+          unselectedIcon = Icons.Outlined.Cookie,
+          isSelected = currentTab == XFlowTab.COOKIE,
+          testTag = "nav_tab_cookie",
+          onSingleTap = onSelectCookie,
+          onDoubleTap = null,
           modifier = Modifier.weight(1f),
         )
         NavTabItem(

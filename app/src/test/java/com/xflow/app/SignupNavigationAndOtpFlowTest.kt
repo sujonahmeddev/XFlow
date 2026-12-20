@@ -86,7 +86,7 @@ class SignupNavigationAndOtpFlowTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
     // Initially on home/login URL
-    assertEquals("https://x.com", wvController.currentUrl)
+    assertEquals("https://m.facebook.com", wvController.currentUrl)
     controller.openLiveWebViewSheet(context)
 
     assertTrue(controller.state.value.isLiveWebViewSheetOpen)
@@ -106,7 +106,7 @@ class SignupNavigationAndOtpFlowTest {
         """
         {
           "isAllowedHost": true,
-          "url": "https://x.com/i/flow/signup",
+          "url": "https://m.facebook.com/reg/",
           "documentReadyState": "complete",
           "pageStage": "LOGIN_PAGE",
           "isLoginPage": true,
@@ -133,7 +133,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.LOADING,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/i/flow/signup",
+        url = "https://m.facebook.com/reg/",
         documentReadyState = "loading",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -153,7 +153,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.LOGIN_PAGE,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/i/flow/login",
+        url = "https://m.facebook.com/login.php",
         documentReadyState = "complete",
         isLoginPage = true,
         hasCreateAccountButton = false,
@@ -172,7 +172,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.SIGNUP_ENTRY,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com",
+        url = "https://m.facebook.com",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = true,
@@ -191,7 +191,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.CREATE_ACCOUNT_FORM,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/i/flow/signup",
+        url = "https://m.facebook.com/reg/",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -210,7 +210,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.EMAIL_VERIFICATION_PAGE,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/i/flow/signup",
+        url = "https://m.facebook.com/reg/",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -229,7 +229,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.OTP_VERIFICATION_PAGE,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/i/flow/signup",
+        url = "https://m.facebook.com/reg/",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -248,7 +248,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.SIGNUP_COMPLETED,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/home",
+        url = "https://m.facebook.com/home.php",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -267,7 +267,7 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(
       XSignupPageState.UNSUPPORTED_PAGE,
       XAccountAutomationBridge.classifyPageState(
-        url = "https://x.com/explore",
+        url = "https://m.facebook.com/watch",
         documentReadyState = "complete",
         isLoginPage = false,
         hasCreateAccountButton = false,
@@ -286,9 +286,9 @@ class SignupNavigationAndOtpFlowTest {
   }
 
   @Test
-  fun test4_emailAndProfileDetailsPreparedWithoutPrematureOtpSent() = runTest {
+  fun test4_phoneAndProfileDetailsPreparedWithoutPrematureOtpSent() = runTest {
     val (controller, _) = createController(this)
-    controller.onEmailChanged("newclient@example.com")
+    controller.onEmailChanged("+8801712345678")
     controller.onDisplayNameChanged("Riley Brooks")
     controller.onUsernameChanged("riley_brooks")
 
@@ -299,26 +299,28 @@ class SignupNavigationAndOtpFlowTest {
         documentReadyState = "complete",
         detectedPageState = XSignupPageState.CREATE_ACCOUNT_FORM,
         hasNameField = true,
-        hasEmailField = true,
+        hasPhoneField = true,
         hasBirthDateSelects = true,
+        hasGenderField = true,
         filledName = true,
-        filledEmail = true,
+        filledPhone = true,
         filledUsername = true,
         filledBirthDate = true,
+        filledGender = true,
       ),
     )
 
     val st = controller.state.value
     assertTrue(st.isSignupPageReady)
     assertEquals(SingleOtpUiStatus.WAITING_FOR_USER_ACTION, st.singleOtpStatus)
-    assertTrue(st.filledFieldsSummary.containsAll(listOf("Name", "Email", "Username", "Birth Date")))
+    assertTrue(st.filledFieldsSummary.containsAll(listOf("Name", "Phone Number", "Username", "Birth Date", "Gender")))
     assertEquals(BulkOtpStatus.NOT_STARTED, st.otpStatus)
   }
 
   @Test
   fun test5_emailVerificationAndOtpPagesAreProperlyDetected() = runTest {
     val (controller, _) = createController(this)
-    controller.onEmailChanged("verifyme@example.com")
+    controller.onEmailChanged("+8801712345679")
 
     // Email verification prompt without OTP input yet MUST NOT say OTP Sent
     controller.applyInspectionResult(
@@ -425,13 +427,13 @@ class SignupNavigationAndOtpFlowTest {
     val (repo, clientFile) = createTempClientRepository("guard_save")
     try {
       val (controller, _) = createController(this, clientRepo = repo)
-      controller.onEmailChanged("unsaved@example.com")
+      controller.onEmailChanged("+8801712345680")
 
-      // Even if X reports SIGNUP_COMPLETED / /home without OTP verification in this flow, DO NOT save!
+      // Even if Facebook reports SIGNUP_COMPLETED / /home without OTP verification in this flow, DO NOT save!
       controller.applyInspectionResult(
         AutomationInspectionResult(
           isAllowedHost = true,
-          url = "https://x.com/home",
+          url = "https://m.facebook.com/home.php",
           documentReadyState = "complete",
           detectedPageState = XSignupPageState.SIGNUP_COMPLETED,
           hasAuthenticatedHomeIndicators = true,
@@ -453,7 +455,7 @@ class SignupNavigationAndOtpFlowTest {
       controller.applyInspectionResult(
         AutomationInspectionResult(
           isAllowedHost = true,
-          url = "https://x.com/home",
+          url = "https://m.facebook.com/home.php",
           documentReadyState = "complete",
           detectedPageState = XSignupPageState.SIGNUP_COMPLETED,
           hasAuthenticatedHomeIndicators = true,
@@ -466,7 +468,7 @@ class SignupNavigationAndOtpFlowTest {
         Thread.sleep(15L)
       }
       assertEquals(1, repo.state.value.clients.size)
-      assertEquals("unsaved@example.com", repo.state.value.clients.first().email)
+      assertEquals("+8801712345680", repo.state.value.clients.first().email)
     } finally {
       clientFile.delete()
       File("${clientFile.absolutePath}.lock").delete()
@@ -494,7 +496,7 @@ class SignupNavigationAndOtpFlowTest {
       viewModel.accountCreationController.applyInspectionResult(
         AutomationInspectionResult(
           isAllowedHost = true,
-          url = "https://x.com/i/flow/login",
+          url = "https://m.facebook.com/login.php",
           documentReadyState = "complete",
           detectedPageState = XSignupPageState.LOGIN_PAGE,
           isLoginPage = true,

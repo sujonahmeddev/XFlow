@@ -59,7 +59,7 @@ class ClientAccountRepository(
               processSlot = assignedSlot,
               webviewDataSuffix = suffixForSlot(assignedSlot),
               isConnected = false,
-              lastVisitedUrl = "https://x.com",
+              lastVisitedUrl = "https://m.facebook.com",
               createdAtMillis = now,
               updatedAtMillis = now,
             )
@@ -243,7 +243,7 @@ class ClientAccountRepository(
               webviewDataSuffix =
                 item.optString("webviewDataSuffix").ifBlank { suffixForSlot(slot) },
               isConnected = item.optBoolean("isConnected", false),
-              lastVisitedUrl = item.optString("lastVisitedUrl").ifBlank { "https://x.com" },
+              lastVisitedUrl = item.optString("lastVisitedUrl").ifBlank { "https://m.facebook.com" },
               createdAtMillis = item.optLong("createdAtMillis", 0L),
               updatedAtMillis = item.optLong("updatedAtMillis", 0L),
             )

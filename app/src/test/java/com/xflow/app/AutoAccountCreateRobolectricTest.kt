@@ -146,17 +146,20 @@ class AutoAccountCreateRobolectricTest {
 
   @Test
   fun `trusted host check and input validators enforce security boundaries`() {
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://x.com/i/flow/signup"))
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://mobile.x.com/home"))
-    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://twitter.com/i/flow/signup"))
-    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("http://x.com/i/flow/signup"))
-    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://evil-x.com/signup"))
-    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://x.com.phish.example/"))
+    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://m.facebook.com/reg/"))
+    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://www.facebook.com/home.php"))
+    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://fb.com/reg/"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("http://m.facebook.com/reg/"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://evil-facebook.com/reg/"))
+    assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://facebook.com.phish.example/"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("javascript:alert(1)"))
 
-    assertTrue(AutomationInputValidator.isValidEmail("client@studio.com"))
-    assertFalse(AutomationInputValidator.isValidEmail(""))
-    assertFalse(AutomationInputValidator.isValidEmail("not-an-email"))
+    assertTrue(AutomationInputValidator.isValidPhoneNumber("+8801712345678"))
+    assertTrue(AutomationInputValidator.isValidPhoneNumber("01712345678"))
+    assertFalse(AutomationInputValidator.isValidPhoneNumber(""))
+    assertFalse(AutomationInputValidator.isValidPhoneNumber("bad-phone"))
+    assertFalse(AutomationInputValidator.isValidPhoneNumber("123"))
+    assertEquals("+8801712345678", AutomationInputValidator.normalizePhoneNumber("+880 1712-345678"))
 
     assertTrue(AutomationInputValidator.isValidOtp("482913"))
     assertFalse(AutomationInputValidator.isValidOtp(""))
@@ -250,7 +253,7 @@ class AutoAccountCreateRobolectricTest {
     val (pwStore, pwFile, _) = createTempPasswordStore("zap_flow")
     try {
       runBlocking {
-        repo.addClient("Existing Client", "@existing_handle", "taken@example.com")
+        repo.addClient("Existing Client", "@existing_handle", "+8801711112222")
       }
       val viewModel =
         XFlowViewModel(
@@ -316,8 +319,8 @@ class AutoAccountCreateRobolectricTest {
       )
       composeTestRule.onNodeWithTag("auto_create_error_banner").performScrollTo().assertIsDisplayed()
 
-      // 2. Start with invalid email -> Send OTP stays disabled & EmailInvalid error
-      composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextInput("bad-email")
+      // 2. Start with invalid phone number -> Send OTP stays disabled & EmailInvalid error
+      composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextInput("bad-phone")
       composeTestRule.onNodeWithTag("single_send_otp_button").performScrollTo().assertIsNotEnabled()
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()
@@ -326,8 +329,8 @@ class AutoAccountCreateRobolectricTest {
         viewModel.accountCreationController.state.value.error,
       )
 
-      // 3. Valid email enables Send OTP; duplicate email already in Client Account Manager -> DuplicateEmail error
-      composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextReplacement("taken@example.com")
+      // 3. Valid phone number enables Send OTP; duplicate number already in Client Account Manager -> DuplicateEmail error
+      composeTestRule.onNodeWithTag("auto_create_email_input").performScrollTo().performTextReplacement("+8801711112222")
       composeTestRule.onNodeWithTag("single_send_otp_button").performScrollTo().assertIsEnabled()
       composeTestRule.onNodeWithTag("auto_create_start_button").performScrollTo().performClick()
       composeTestRule.waitForIdle()

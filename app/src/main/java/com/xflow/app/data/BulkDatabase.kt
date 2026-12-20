@@ -12,6 +12,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -64,6 +66,8 @@ data class ClientMetaEntity(
   val encryptedTotpSecretBlob: String = "",
   val bio: String = "",
   val profilePictureUri: String = "",
+  val uid: String = "",
+  val encryptedCookieBlob: String = "",
   val createdAtMillis: Long = System.currentTimeMillis(),
   val updatedAtMillis: Long = System.currentTimeMillis(),
 )
@@ -127,7 +131,7 @@ interface ClientMetaDao {
 
 @Database(
   entities = [BulkQueueItemEntity::class, ClientMetaEntity::class],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 abstract class XFlowBulkDatabase : RoomDatabase() {
@@ -137,6 +141,14 @@ abstract class XFlowBulkDatabase : RoomDatabase() {
 
   companion object {
     const val DB_NAME = "xflow_bulk.db"
+
+    val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE client_account_meta ADD COLUMN uid TEXT NOT NULL DEFAULT ''")
+          db.execSQL("ALTER TABLE client_account_meta ADD COLUMN encryptedCookieBlob TEXT NOT NULL DEFAULT ''")
+        }
+      }
 
     @Volatile private var instance: XFlowBulkDatabase? = null
 
@@ -149,6 +161,7 @@ abstract class XFlowBulkDatabase : RoomDatabase() {
                 XFlowBulkDatabase::class.java,
                 DB_NAME,
               )
+              .addMigrations(MIGRATION_1_2)
               .enableMultiInstanceInvalidation()
               .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
               .build()

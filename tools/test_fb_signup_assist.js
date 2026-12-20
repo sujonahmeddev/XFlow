@@ -11,7 +11,7 @@ const data = {first:'Jane', last:'Doe', email:'test@example.invalid', password:'
 
 
 function execute(host, path, challenge = false, options = {}) {
-  const script = template.replace('$data', JSON.stringify({...data, continueAfterFill: !!options.continueAfterFill}));
+  const script = template.replace('$data', JSON.stringify({...data, otp: options.omitOtp ? '' : data.otp, continueAfterFill: !!options.continueAfterFill}));
   class Input {
     constructor() { this._value = ''; this.events = []; this.disabled = false; this.readOnly = false; this.type = 'text'; }
     set value(value) { this._value = value; }
@@ -32,6 +32,7 @@ function execute(host, path, challenge = false, options = {}) {
   const document = {
     querySelector() { return challenge ? {} : null; },
     querySelectorAll(selector) {
+      if (selector.includes(',') && selector.includes('confirmation_code')) return [fields.confirmation_code];
       const match = selector.match(/input\[name="([^"\]]+)"\]/);
       return match && fields[match[1]] ? [fields[match[1]]] : [];
     },
@@ -40,7 +41,9 @@ function execute(host, path, challenge = false, options = {}) {
     location: {protocol:'https:', hostname:host, pathname:path}, document, HTMLInputElement:Input,
     Event: class { constructor(type) { this.type = type; } },
   };
-  return {result:JSON.parse(vm.runInNewContext(script, context)), fields, clickCount};
+  const result = JSON.parse(vm.runInNewContext(script, context));
+  const secondResult = options.repeat ? JSON.parse(vm.runInNewContext(script, context)) : null;
+  return {result, secondResult, fields, clickCount};
 }
 const valid = execute('m.facebook.com', '/reg/');
 assert.strictEqual(valid.result.status, 'filled');
@@ -52,9 +55,13 @@ for (const [host,path] of [['facebook.com.evil.invalid','/reg/'], ['m.facebook.c
   assert.strictEqual(blocked.result.status, 'blocked');
   assert(Object.values(blocked.fields).every(field => field.value === ''));
 }
-const continued = execute('m.facebook.com', '/reg/', false, {continueAfterFill:true});
+const continued = execute('m.facebook.com', '/reg/', false, {continueAfterFill:true, repeat:true});
 assert.strictEqual(continued.result.status, 'continued');
 assert.strictEqual(continued.clickCount, 1);
+assert.strictEqual(continued.secondResult.status, 'already_continued');
+const waitingForOtp = execute('m.facebook.com', '/reg/', false, {continueAfterFill:true, omitOtp:true});
+assert.strictEqual(waitingForOtp.result.status, 'otp_required');
+assert.strictEqual(waitingForOtp.clickCount, 0);
 for (const options of [{buttonCount: 2}, {buttonCount: 0}, {missingRequired: true}]) {
   const ambiguous = execute('m.facebook.com', '/reg/', false, {...options, continueAfterFill:true});
   assert.strictEqual(ambiguous.result.status, 'manual_required');

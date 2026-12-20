@@ -38,6 +38,9 @@ object FacebookSignupAssist {
           password: ['input[name="reg_passwd__"]','input[name="new_password"]'],
           otp: ['input[name="code"]','input[name="confirmation_code"]','input[autocomplete="one-time-code"]']
         };
+        var otpInputs = Array.prototype.slice.call(document.querySelectorAll('input[name="code"], input[name="confirmation_code"], input[autocomplete="one-time-code"]'));
+        if (!data.otp && otpInputs.some(function(el) { return !el.disabled && el.getClientRects().length; }))
+          return JSON.stringify({status:'otp_required'});
         var filled = [];
         var forms = [];
         Object.keys(fields).forEach(function(key) {
@@ -69,7 +72,11 @@ object FacebookSignupAssist {
               return labels.indexOf(label) !== -1;
             });
           if (candidates.length !== 1) return JSON.stringify({status:'manual_required', fields:filled});
-          candidates[0].click();
+          var btn = candidates[0];
+          var signature = String(location.pathname) + ':' + filled.slice().sort().join(',') + ':' + String(btn.innerText || btn.value || '').trim().toLowerCase();
+          if (btn.__fbflowSubmittedSignature === signature) return JSON.stringify({status:'already_continued', fields:filled});
+          btn.__fbflowSubmittedSignature = signature;
+          btn.click();
           return JSON.stringify({status:'continued', fields:filled});
         }
         return JSON.stringify({status:'filled', fields:filled});
@@ -77,37 +84,47 @@ object FacebookSignupAssist {
     """.trimIndent()
   }
 
-  fun fill(webView: WebView?, first: String, last: String, email: String, password: String, otp: String, continueAfterFill: Boolean = false, onResult: (String) -> Unit) {
-    if (webView == null || !isRegistrationUrl(webView.url)) {
-      onResult("Open Facebook's registration page first.")
-      return
-    }
-    if (listOf(first, last, email, password, otp).all { it.isEmpty() }) {
-      onResult("Enter at least one field to fill.")
-      return
-    }
+  enum class StepStatus { FILLED, CONTINUED, WAITING, OTP_REQUIRED, CHALLENGE, BLOCKED, MANUAL_REQUIRED, NO_FIELDS, PAGE_CHANGED, ERROR }
+
+  fun executeStep(webView: WebView?, first: String, last: String, email: String, password: String, otp: String,
+    continueAfterFill: Boolean, onResult: (StepStatus) -> Unit) {
+    if (webView == null || !isRegistrationUrl(webView.url)) { onResult(StepStatus.BLOCKED); return }
+    if (listOf(first, last, email, password, otp).all { it.isEmpty() }) { onResult(StepStatus.NO_FIELDS); return }
     val sourceUrl = webView.url
     try {
       webView.evaluateJavascript(buildFillScript(first, last, email, password, otp, continueAfterFill)) { raw ->
-        if (webView.url != sourceUrl) {
-          onResult("Page changed; inspect it before trying again.")
-          return@evaluateJavascript
-        }
-        val result = runCatching {
-          val decoded = JSONObject("{\"value\":$raw}").optString("value")
-          JSONObject(decoded)
-        }.getOrNull()
-        onResult(when (result?.optString("status")) {
-          "filled" -> "Supported fields filled. Review and submit on Facebook; verification is not confirmed."
-          "continued" -> "Fields filled and one step submitted. Wait for Facebook; verification is not confirmed."
-          "manual_required" -> "Fields filled, but the next action or required fields are ambiguous. Continue manually."
-          "challenge" -> "Verification challenge detected. Complete it on Facebook."
-          "blocked" -> "Blocked outside the official Facebook registration page."
-          else -> "No supported registration fields found on this page."
+        if (webView.url != sourceUrl) { onResult(StepStatus.PAGE_CHANGED); return@evaluateJavascript }
+        val json = runCatching { JSONObject(JSONObject("{\"value\":$raw}").optString("value")) }.getOrNull()
+        onResult(when (json?.optString("status")) {
+          "filled" -> StepStatus.FILLED
+          "continued" -> StepStatus.CONTINUED
+          "already_continued" -> StepStatus.WAITING
+          "otp_required" -> StepStatus.OTP_REQUIRED
+          "challenge" -> StepStatus.CHALLENGE
+          "blocked" -> StepStatus.BLOCKED
+          "manual_required" -> StepStatus.MANUAL_REQUIRED
+          "no_supported_fields" -> StepStatus.NO_FIELDS
+          else -> StepStatus.ERROR
         })
       }
-    } catch (_: Exception) {
-      onResult("Could not fill this page. Continue on Facebook manually.")
+    } catch (_: Exception) { onResult(StepStatus.ERROR) }
+  }
+
+  fun fill(webView: WebView?, first: String, last: String, email: String, password: String, otp: String,
+    continueAfterFill: Boolean = false, onResult: (String) -> Unit) {
+    executeStep(webView, first, last, email, password, otp, continueAfterFill) { result ->
+      onResult(when (result) {
+        StepStatus.FILLED -> "Fields filled. Review on Facebook; verification is not confirmed."
+        StepStatus.CONTINUED -> "One step submitted. Wait for Facebook; verification is not confirmed."
+        StepStatus.WAITING -> "This step was already submitted; wait for Facebook."
+        StepStatus.OTP_REQUIRED -> "Enter the code sent by Facebook; it has not been verified."
+        StepStatus.CHALLENGE -> "Complete the verification challenge on Facebook."
+        StepStatus.BLOCKED -> "Open the official Facebook registration page first."
+        StepStatus.MANUAL_REQUIRED -> "Fields filled; finish required fields or choose the next action manually."
+        StepStatus.NO_FIELDS -> "No supported fields found or no details were entered."
+        StepStatus.PAGE_CHANGED -> "Page changed; inspect it before continuing."
+        StepStatus.ERROR -> "Could not inspect this page. Continue on Facebook manually."
+      })
     }
   }
 }

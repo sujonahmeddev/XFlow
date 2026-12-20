@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.xflow.app.automation.AccountCreationController
 import com.xflow.app.automation.BulkQueueController
 import com.xflow.app.automation.BulkWorkspaceCoordinator
+import com.xflow.app.automation.FacebookSignupRunner
 import com.xflow.app.data.AppPreferencesState
 import com.xflow.app.data.AutoCreateMode
 import com.xflow.app.data.BulkClientRepository
@@ -26,6 +27,7 @@ import com.xflow.app.data.PasswordSaveResult
 import com.xflow.app.data.UserPreferences
 import com.xflow.app.data.UsernameNormalizer
 import com.xflow.app.data.UsernameValidationResult
+import com.xflow.app.webview.FacebookSignupAssist
 import com.xflow.app.webview.XFlowUrls
 import com.xflow.app.webview.XWebViewController
 import com.xflow.app.webview.XWebViewProcessManager
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 enum class XFlowTab {
   HOME,
@@ -118,6 +122,19 @@ class XFlowViewModel(
         bulkWorkspace.navigateTo(BulkOverlayRoute.OTP_VERIFICATION)
       },
     )
+
+  val facebookSignupRunner = FacebookSignupRunner(
+    scope = viewModelScope,
+    activeClientId = { _uiState.value.activeClientId },
+    sessionConnected = { webViewController.isXSessionConnected() },
+    step = { first, last, email, password, otp ->
+      suspendCancellableCoroutine { continuation ->
+        FacebookSignupAssist.executeStep(webViewController.webView, first, last, email, password, otp, true) { result ->
+          if (continuation.isActive) continuation.resume(result)
+        }
+      }
+    },
+  )
 
   private val fallbackStoreState = MutableStateFlow(ClientStoreState())
 
@@ -969,6 +986,7 @@ class XFlowViewModel(
   }
 
   fun onAppBackgrounded() {
+    facebookSignupRunner.stop()
     persistCurrentSessionSyncOrAsync()
   }
 

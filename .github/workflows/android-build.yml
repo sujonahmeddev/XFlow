@@ -87,9 +87,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Build Debug APK
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: ./gradlew assembleDebug
 
       - name: Upload FBFlow APK Artifact
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: FBFlow-APK

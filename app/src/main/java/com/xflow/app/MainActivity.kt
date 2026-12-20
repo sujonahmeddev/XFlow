@@ -156,6 +156,7 @@ fun XFlowApp(viewModel: XFlowViewModel) {
   val autoCreateState by viewModel.accountCreationController.state.collectAsStateWithLifecycle()
   val bulkState by viewModel.bulkWorkspace.state.collectAsStateWithLifecycle()
   val bulkAutoState by viewModel.bulkQueueController.state.collectAsStateWithLifecycle()
+  val facebookRunnerState by viewModel.facebookSignupRunner.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val activity = context as? Activity
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -213,6 +214,12 @@ fun XFlowApp(viewModel: XFlowViewModel) {
           ) { Text(stringResource(R.string.facebook_assist_title)) }
         }
 
+        if (facebookRunnerState.running) {
+          OutlinedButton(onClick = { viewModel.facebookSignupRunner.stop() },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag("facebook_signup_stop_button")) {
+            Text(stringResource(R.string.facebook_assist_stop))
+          }
+        }
         when (uiState.currentTab) {
           XFlowTab.HOME -> HomeScreen()
           XFlowTab.TWO_FACTOR -> TwoFactorScreen()
@@ -707,9 +714,14 @@ fun XFlowApp(viewModel: XFlowViewModel) {
       )
     }
 
+    androidx.compose.runtime.LaunchedEffect(facebookRunnerState.message) {
+      if (facebookRunnerState.message.isNotBlank()) android.widget.Toast.makeText(context, facebookRunnerState.message, android.widget.Toast.LENGTH_LONG).show()
+    }
+
     if (showSignupAssist) {
       FacebookSignupAssistDialog(
         onDismiss = { showSignupAssist = false },
+        onAuto = { first, last, email, password, otp -> viewModel.facebookSignupRunner.start(first, last, email, password, otp) },
         onFill = { first, last, email, password, otp, continueAfterFill ->
           FacebookSignupAssist.fill(webViewController.webView, first, last, email, password, otp, continueAfterFill) { result ->
             android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show()

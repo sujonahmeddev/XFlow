@@ -52,4 +52,25 @@ class FacebookSignupRunnerTest {
       assertFalse(runner.state.value.running)
     }
   }
+  @Test fun repeatedUnchangedStepTimesOutWithoutMarkingSuccess() = runTest {
+    var calls = 0
+    val runner = FacebookSignupRunner(this, { "client-a" }, { false },
+      { _, _, _, _, _ -> calls++; StepStatus.WAITING }, {})
+    runner.start("Jane", "Doe", "a@example.invalid", "password", "")
+    advanceUntilIdle()
+    assertEquals(24, calls)
+    assertFalse(runner.state.value.running)
+    assertTrue(runner.state.value.message.contains("No account was marked verified"))
+  }
+
+  @Test fun restartingRunDoesNotLetCancelledRunOverwriteNewState() = runTest {
+    val runner = FacebookSignupRunner(this, { "client-a" }, { false },
+      { _, _, _, _, _ -> StepStatus.OTP_REQUIRED }, {})
+    runner.start("Old", "Account", "old@example.invalid", "password", "")
+    runner.start("New", "Account", "new@example.invalid", "password", "")
+    advanceUntilIdle()
+    assertFalse(runner.state.value.running)
+    assertTrue(runner.state.value.message.contains("OTP required"))
+  }
+
 }

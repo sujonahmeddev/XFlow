@@ -626,6 +626,7 @@ class BulkQueueController(
             result.pageStage == "GENDER_STEP" -> if (result.tapLabel == "next" || result.tapLabel == "পরবর্তী") "Continuing after gender…" else "Selecting gender…"
             result.pageStage == "PHONE_STEP" -> "Submitting phone number…"
             result.pageStage == "PASSWORD_STEP" -> "Submitting password…"
+            result.pageStage == "SAVE_INFO_STEP" -> "Skipping Save Login Info…"
             result.pageStage == "SMS_CHANNEL_STEP" -> if (result.tapLabel == "sms") "Selecting SMS verification…" else "Requesting SMS code…"
             result.pageStage == "REVIEW_STEP" -> "Confirming terms & continuing…"
             result.filledPhone -> "Submitting phone number…"
@@ -1081,7 +1082,7 @@ class BulkQueueController(
   }
 
   companion object {
-    private const val MAX_POLL_ATTEMPTS = 45
+    private const val MAX_POLL_ATTEMPTS = 75
     private const val MAX_SAME_STAGE_STUCK = 8
     private const val MAX_MANUAL_STEP_POLLS = 5
     private const val POLL_INTERVAL_MS = 850L

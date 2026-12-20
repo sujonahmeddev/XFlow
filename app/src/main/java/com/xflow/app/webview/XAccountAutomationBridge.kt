@@ -166,6 +166,7 @@ object XAccountAutomationBridge {
         rawPageStage == "GENDER_STEP" ||
         rawPageStage == "SMS_CHANNEL_STEP" ||
         rawPageStage == "PASSWORD_STEP" ||
+        rawPageStage == "SAVE_INFO_STEP" ||
         rawPageStage == "REVIEW_STEP" ||
         rawPageStage == "OTP_STEP" ||
         rawPageStage == "EMAIL_VERIFY"
@@ -208,7 +209,7 @@ object XAccountAutomationBridge {
     if (rawPageStage == "DETAILS_FORM" || rawPageStage == "NAME_STEP" || rawPageStage == "PHONE_STEP" ||
       rawPageStage == "BIRTHDAY_STEP" || rawPageStage == "GENDER_STEP" ||
       rawPageStage == "SMS_CHANNEL_STEP" || rawPageStage == "PASSWORD_STEP" ||
-      rawPageStage == "REVIEW_STEP"
+      rawPageStage == "SAVE_INFO_STEP" || rawPageStage == "REVIEW_STEP"
     ) {
       return XSignupPageState.CREATE_ACCOUNT_FORM
     }
@@ -657,10 +658,20 @@ object XAccountAutomationBridge {
 
     function isVisible(el) {
       if (!el) return false;
+      var cur = el;
+      for (var d = 0; d < 8 && cur && cur !== document.body; d++) {
+        if (cur.getAttribute && String(cur.getAttribute('aria-hidden') || '').toLowerCase() === 'true') {
+          return false;
+        }
+        cur = cur.parentElement;
+      }
       var style = window.getComputedStyle(el);
       if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
       var r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
+      if (!(r.width > 0 && r.height > 0)) return false;
+      var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+      if (vw > 0 && (r.right <= 0 || r.left >= vw)) return false;
+      return true;
     }
 
     function isLayoutPresent(el) {
@@ -940,7 +951,8 @@ object XAccountAutomationBridge {
       return triggerTap(target);
     }
 
-    function findPrimaryButton(keywords) {
+    function findPrimaryButton(keywords, allowSubmitFallback) {
+      var useSubmitFallback = allowSubmitFallback !== false;
       var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"], a[role="button"], [tabindex="0"]'));
       // 1. Exact keyword match first (prevents accidental clicks on close/submit/find-my-account)
       for (var k = 0; k < keywords.length; k++) {
@@ -967,18 +979,20 @@ object XAccountAutomationBridge {
         }
       }
       // 3. Direct form submit fallback (excluding login/find-account/close)
-      var directSelectors = [
-        'button[name="websubmit"]',
-        'button[name="submit"]',
-        'button[type="submit"]',
-        'input[type="submit"]'
-      ];
-      for (var d = 0; d < directSelectors.length; d++) {
-        var el = document.querySelector(directSelectors[d]);
-        if (isButtonEnabled(el)) {
-          var elLabel = normalizeLabel(el);
-          if (!isExcludedActionLabel(elLabel)) {
-            return el;
+      if (useSubmitFallback) {
+        var directSelectors = [
+          'button[name="websubmit"]',
+          'button[name="submit"]',
+          'button[type="submit"]',
+          'input[type="submit"]'
+        ];
+        for (var d = 0; d < directSelectors.length; d++) {
+          var el = document.querySelector(directSelectors[d]);
+          if (isButtonEnabled(el)) {
+            var elLabel = normalizeLabel(el);
+            if (!isExcludedActionLabel(elLabel)) {
+              return el;
+            }
           }
         }
       }
@@ -1875,15 +1889,34 @@ object XAccountAutomationBridge {
           }
         }
 
-        // Handle intermediate Terms / Agreement / Save Info / Confirm Info steps without text inputs
+        // Handle Meta/Facebook "Save your login info?" screen (Save + Not now) cleanly before Terms/Landing
         var bodyTextLower = String((document.body && document.body.innerText) || '').toLowerCase();
+        var notNowBtn = findPrimaryButton(['not now', 'এখন নয়', 'এখন না'], false);
+        var saveBtn = findPrimaryButton(['save', 'সংরক্ষণ করুন'], false);
+        var isSaveInfoStep =
+          bodyTextLower.indexOf('save your login info') !== -1 ||
+          bodyTextLower.indexOf('save login info') !== -1 ||
+          bodyTextLower.indexOf('remember password') !== -1 ||
+          bodyTextLower.indexOf('remember login') !== -1 ||
+          bodyTextLower.indexOf("we'll save") !== -1 ||
+          bodyTextLower.indexOf('লগইন তথ্য') !== -1 ||
+          bodyTextLower.indexOf('লগ ইন তথ্য') !== -1 ||
+          (notNowBtn !== null && saveBtn !== null);
+        if ($clickPrimaryWhenReady && isSaveInfoStep && !res.pageErrorText && (notNowBtn || saveBtn)) {
+          var saveChoiceBtn = notNowBtn || saveBtn;
+          res.clickedPrimaryAction = scheduleNativeTap(saveChoiceBtn, normalizeLabel(saveChoiceBtn));
+          res.foundAnyField = true;
+          res.pageStage = 'SAVE_INFO_STEP';
+          return JSON.stringify(res);
+        }
+
+        // Handle intermediate Terms / Agreement / Confirm Info steps without text inputs
         var isTermsOrSaveStep =
           bodyTextLower.indexOf('agree to facebook') !== -1 ||
           bodyTextLower.indexOf("agree to meta") !== -1 ||
           bodyTextLower.indexOf('terms and policies') !== -1 ||
           bodyTextLower.indexOf('privacy policy') !== -1 ||
           bodyTextLower.indexOf('finish signing up') !== -1 ||
-          bodyTextLower.indexOf('save your login info') !== -1 ||
           bodyTextLower.indexOf('confirm your mobile') !== -1 ||
           bodyTextLower.indexOf('confirm your account') !== -1 ||
           bodyTextLower.indexOf('শর্তাবলী') !== -1 ||

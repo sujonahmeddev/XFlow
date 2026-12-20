@@ -578,6 +578,27 @@ class SignupNavigationAndOtpFlowTest {
     assertEquals(XSignupPageState.SIGNUP_ENTRY, parsed.detectedPageState)
     assertTrue(parsed.clickedCreateAccount)
     assertTrue(parsed.clickedPrimaryAction)
+
+    assertEquals(
+      XSignupPageState.CREATE_ACCOUNT_FORM,
+      XAccountAutomationBridge.classifyPageState(
+        url = "https://m.facebook.com/ig/login_via/app/?lid=test",
+        documentReadyState = "interactive",
+        isLoginPage = false,
+        hasCreateAccountButton = false,
+        hasNameField = false,
+        hasUsernameField = false,
+        hasEmailField = false,
+        hasBirthDateSelects = false,
+        hasEmailVerificationPrompt = false,
+        hasOtpField = false,
+        otpConfirmationDetected = false,
+        hasPasswordField = false,
+        hasAuthenticatedHomeIndicators = false,
+        looksCompleted = false,
+        rawPageStage = "SAVE_INFO_STEP",
+      ),
+    )
   }
 
   @Test

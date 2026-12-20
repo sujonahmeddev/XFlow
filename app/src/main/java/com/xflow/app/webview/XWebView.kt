@@ -729,6 +729,8 @@ private fun createConfiguredWebView(
       allowFileAccess = false
       allowContentAccess = false
       mediaPlaybackRequiresUserGesture = !prefs.mediaAutoplayAllowed
+      javaScriptCanOpenWindowsAutomatically = true
+      setSupportMultipleWindows(false)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         safeBrowsingEnabled = prefs.safeBrowsingEnabled
       }

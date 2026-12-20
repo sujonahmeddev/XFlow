@@ -476,6 +476,111 @@ class SignupNavigationAndOtpFlowTest {
   }
 
   @Test
+  fun test10_metaBirthdayStepClassificationAndParsing() = runTest {
+    val parsedBirthday =
+      XAccountAutomationBridge.parseInspectionResult(
+        """
+        {
+          "isAllowedHost": true,
+          "url": "https://m.facebook.com/reg/",
+          "documentReadyState": "complete",
+          "pageStage": "BIRTHDAY_STEP",
+          "isLoginPage": false,
+          "hasBirthDateSelects": true,
+          "filledBirthDate": true,
+          "clickedPrimaryAction": true
+        }
+        """.trimIndent(),
+      )
+    assertEquals("BIRTHDAY_STEP", parsedBirthday.pageStage)
+    assertEquals(XSignupPageState.CREATE_ACCOUNT_FORM, parsedBirthday.detectedPageState)
+    assertTrue(parsedBirthday.hasBirthDateSelects)
+    assertTrue(parsedBirthday.filledBirthDate)
+    assertTrue(parsedBirthday.clickedPrimaryAction)
+
+    assertEquals(
+      XSignupPageState.CREATE_ACCOUNT_FORM,
+      XAccountAutomationBridge.classifyPageState(
+        url = "https://www.meta.com/auth/signup",
+        documentReadyState = "complete",
+        isLoginPage = false,
+        hasCreateAccountButton = false,
+        hasNameField = false,
+        hasUsernameField = false,
+        hasEmailField = false,
+        hasBirthDateSelects = false,
+        hasEmailVerificationPrompt = false,
+        hasOtpField = false,
+        otpConfirmationDetected = false,
+        hasPasswordField = false,
+        hasAuthenticatedHomeIndicators = false,
+        looksCompleted = false,
+        rawPageStage = "BIRTHDAY_STEP",
+      ),
+    )
+    assertEquals(
+      XSignupPageState.CREATE_ACCOUNT_FORM,
+      XAccountAutomationBridge.classifyPageState(
+        url = "https://www.meta.com/auth/signup",
+        documentReadyState = "complete",
+        isLoginPage = false,
+        hasCreateAccountButton = false,
+        hasNameField = false,
+        hasUsernameField = false,
+        hasEmailField = false,
+        hasBirthDateSelects = false,
+        hasEmailVerificationPrompt = false,
+        hasOtpField = false,
+        otpConfirmationDetected = false,
+        hasPasswordField = false,
+        hasAuthenticatedHomeIndicators = false,
+        looksCompleted = false,
+        rawPageStage = "SMS_CHANNEL_STEP",
+      ),
+    )
+  }
+
+  @Test
+  fun test11_activeSignupSessionAndNativeTapMetadataParsing() = runTest {
+    // Active signup URLs should continue from the current step instead of reloading back to Get started
+    assertTrue(XAccountAutomationBridge.isActiveSignupSessionUrl("https://m.facebook.com/caa/reg/"))
+    assertTrue(XAccountAutomationBridge.isActiveSignupSessionUrl("https://m.facebook.com/confirmemail.php"))
+    assertTrue(XAccountAutomationBridge.isActiveSignupSessionUrl("https://www.meta.com/caa/signup"))
+    assertFalse(XAccountAutomationBridge.isActiveSignupSessionUrl("https://m.facebook.com/login.php"))
+    assertFalse(XAccountAutomationBridge.isActiveSignupSessionUrl("https://m.facebook.com/home.php"))
+    assertFalse(XAccountAutomationBridge.isActiveSignupSessionUrl("https://evil.example.com/reg/"))
+
+    val parsed =
+      XAccountAutomationBridge.parseInspectionResult(
+        """
+        {
+          "isAllowedHost": true,
+          "url": "https://m.facebook.com/caa/reg/",
+          "documentReadyState": "interactive",
+          "pageStage": "LANDING",
+          "pageHeading": "Get started on Facebook with a Meta Account",
+          "tapLabel": "get started",
+          "tapX": 180.5,
+          "tapY": 420.0,
+          "viewportW": 360.0,
+          "viewportH": 780.0,
+          "clickedCreateAccount": true,
+          "clickedPrimaryAction": true
+        }
+        """.trimIndent(),
+      )
+    assertEquals("Get started on Facebook with a Meta Account", parsed.pageHeading)
+    assertEquals("get started", parsed.tapLabel)
+    assertEquals(180.5f, parsed.tapX, 0.01f)
+    assertEquals(420.0f, parsed.tapY, 0.01f)
+    assertEquals(360.0f, parsed.viewportW, 0.01f)
+    assertEquals(780.0f, parsed.viewportH, 0.01f)
+    assertEquals(XSignupPageState.SIGNUP_ENTRY, parsed.detectedPageState)
+    assertTrue(parsed.clickedCreateAccount)
+    assertTrue(parsed.clickedPrimaryAction)
+  }
+
+  @Test
   fun ui_singleCreateOtpCardAndLiveViewShowNavigationControlsAndDebugInfo() {
     val (prefs, userFile) = createTempUserPreferences("ui_nav")
     val (repo, clientFile) = createTempClientRepository("ui_nav")

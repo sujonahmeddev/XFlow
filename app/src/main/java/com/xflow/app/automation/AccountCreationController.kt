@@ -55,6 +55,8 @@ class AccountCreationController(
   private var awaitingLiveViewInspect = false
   private var isPollingActive = false
   private var pollAttemptCount = 0
+  private var lastPolledStage = ""
+  private var sameStageCount = 0
   private var pollJob: Job? = null
   private var cooldownJob: Job? = null
 
@@ -387,6 +389,8 @@ class AccountCreationController(
 
     pollJob?.cancel()
     pollAttemptCount = 0
+    lastPolledStage = ""
+    sameStageCount = 0
     isPollingActive = true
 
     _state.update {
@@ -421,7 +425,7 @@ class AccountCreationController(
     }
 
     val currentUrl = webView.url.orEmpty()
-    if (XAccountAutomationBridge.isOfficialSignupUrl(currentUrl)) {
+    if (XAccountAutomationBridge.isActiveSignupSessionUrl(currentUrl)) {
       if (forceResend) {
         // If already on the OTP step, try Facebook's resend control first before falling back to full form flow
         XAccountAutomationBridge.runResendOtpClick(webView) { clicked ->
@@ -1215,15 +1219,52 @@ class AccountCreationController(
         }
       }
       result.clickedCreateAccount || result.clickedUseEmail || result.clickedUsePhone || result.clickedPrimaryAction -> {
-        // SPA is transitioning to the next signup step; poll until OTP confirmation appears
-        _state.update {
-          it.copy(
-            filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
-            otpStatusMessage = "Submitting signup step to Facebook to request OTP…",
-          )
+        val stageKey = "${result.pageStage}:${result.url.substringBefore('?')}"
+        if (stageKey == lastPolledStage) {
+          sameStageCount += 1
+        } else {
+          lastPolledStage = stageKey
+          sameStageCount = 1
         }
-        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
-          scheduleNextPoll(delayMs = STEP_TRANSITION_DELAY_MS)
+        val stepHint =
+          when {
+            result.clickedCreateAccount || result.pageStage == "LANDING" -> "Tapping Get started…"
+            result.clickedUsePhone || result.pageStage == "SWITCH_TO_PHONE" -> "Switching to mobile number…"
+            result.pageStage == "NAME_STEP" -> "Submitting full name…"
+            result.pageStage == "BIRTHDAY_STEP" -> "Submitting birth date…"
+            result.pageStage == "GENDER_STEP" -> if (result.tapLabel == "next" || result.tapLabel == "পরবর্তী") "Continuing after gender…" else "Selecting gender…"
+            result.pageStage == "PHONE_STEP" -> "Submitting phone number…"
+            result.pageStage == "PASSWORD_STEP" -> "Submitting password…"
+            result.pageStage == "SMS_CHANNEL_STEP" -> if (result.tapLabel == "sms") "Selecting SMS verification…" else "Requesting SMS code…"
+            result.pageStage == "REVIEW_STEP" -> "Confirming terms & continuing…"
+            result.filledPhone -> "Submitting phone number…"
+            result.filledPassword -> "Submitting password…"
+            result.filledGender -> "Selecting gender…"
+            result.filledBirthDate -> "Submitting birth date…"
+            result.filledName -> "Submitting full name…"
+            else -> "Submitting signup step to Facebook to request OTP…"
+          }
+        if (sameStageCount >= MAX_SAME_STAGE_STUCK) {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Stuck on Facebook's '${result.pageStage}' screen. Open Live View, tap the button once to continue, then tap Retry OTP.",
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        } else if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          _state.update {
+            it.copy(
+              filledFieldsSummary = (it.filledFieldsSummary + filled).distinct(),
+              otpStatusMessage = stepHint,
+            )
+          }
+          val nextDelay = if (result.clickedCreateAccount) LANDING_TRANSITION_DELAY_MS else STEP_TRANSITION_DELAY_MS
+          scheduleNextPoll(delayMs = nextDelay)
         } else {
           cancelPolling()
           _state.update {
@@ -1231,6 +1272,43 @@ class AccountCreationController(
               stage = AccountCreationStage.ERROR,
               otpStatus = BulkOtpStatus.REQUEST_FAILED,
               otpStatusMessage = "Facebook did not confirm the OTP screen yet. Open Live View to finish or tap Retry OTP.",
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        }
+      }
+      result.pageStage == "BIRTHDAY_STEP" && !result.filledBirthDate -> {
+        val stageKey = "${result.pageStage}:NO_FILL:${result.url.substringBefore('?')}"
+        if (stageKey == lastPolledStage) {
+          sameStageCount += 1
+        } else {
+          lastPolledStage = stageKey
+          sameStageCount = 1
+        }
+        if (sameStageCount >= MAX_MANUAL_STEP_POLLS) {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Birthday picker could not be filled automatically. Open Live View, select your birthday and tap Next, then tap Retry OTP.",
+              error = AccountCreationError.OtpSendFailed,
+              isBusy = false,
+              otpSending = false,
+            )
+          }
+        } else if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          _state.update { it.copy(otpStatusMessage = "Filling birthday field…") }
+          scheduleNextPoll(delayMs = STEP_TRANSITION_DELAY_MS)
+        } else {
+          cancelPolling()
+          _state.update {
+            it.copy(
+              stage = AccountCreationStage.ERROR,
+              otpStatus = BulkOtpStatus.REQUEST_FAILED,
+              otpStatusMessage = "Could not complete birthday step automatically. Open Live View and tap Retry OTP.",
               error = AccountCreationError.OtpSendFailed,
               isBusy = false,
               otpSending = false,
@@ -1555,10 +1633,13 @@ class AccountCreationController(
   }
 
   companion object {
-    private const val MAX_POLL_ATTEMPTS = 18
-    private const val POLL_INTERVAL_MS = 650L
-    private const val STEP_TRANSITION_DELAY_MS = 900L
-    private const val LOAD_TIMEOUT_MS = 18_000L
+    private const val MAX_POLL_ATTEMPTS = 45
+    private const val MAX_SAME_STAGE_STUCK = 8
+    private const val MAX_MANUAL_STEP_POLLS = 5
+    private const val POLL_INTERVAL_MS = 850L
+    private const val STEP_TRANSITION_DELAY_MS = 1_150L
+    private const val LANDING_TRANSITION_DELAY_MS = 1_650L
+    private const val LOAD_TIMEOUT_MS = 20_000L
     private const val RESEND_COOLDOWN_SECONDS = 30
   }
 }

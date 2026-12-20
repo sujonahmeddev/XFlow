@@ -692,6 +692,91 @@ fun XFlowApp(viewModel: XFlowViewModel) {
                 }
               }
             }
+          } else {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Surface(
+                color = SecondarySurfaceDark,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth().testTag("live_view_bulk_debug_strip"),
+              ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                  val bulkStageLabel =
+                    buildString {
+                      append(bulkAutoState.activePageStage.ifBlank { "ACTIVE" })
+                      if (bulkAutoState.activePageHeading.isNotBlank()) {
+                        append(" — ")
+                        append(bulkAutoState.activePageHeading)
+                      }
+                    }
+                  Text(
+                    text = stringResource(R.string.live_view_state_label, bulkStageLabel),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (bulkAutoState.lastError != null) ErrorRed else AccentBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = stringResource(R.string.live_view_url_label, debugUrl),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SecondaryTextGray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  val statusLine = bulkAutoState.lastError ?: bulkAutoState.statusMessage
+                  if (statusLine.isNotBlank()) {
+                    Text(
+                      text = statusLine,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = if (bulkAutoState.lastError != null) ErrorRed else PrimaryTextWhite,
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                }
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                OutlinedButton(
+                  onClick = { viewModel.bulkQueueController.continueFromLiveView(context) },
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, AccentBlue),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("live_view_bulk_run_step_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    tint = AccentBlue,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(4.dp))
+                  Text(
+                    text = stringResource(R.string.live_view_auto_step),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentBlue,
+                    maxLines = 1,
+                  )
+                }
+                OutlinedButton(
+                  onClick = { webViewController.reloadCurrentPage(bypassDebounce = true) },
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, DividerSubtle),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("live_view_bulk_refresh_button"),
+                ) {
+                  Text(
+                    text = stringResource(R.string.action_refresh),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PrimaryTextWhite,
+                    maxLines = 1,
+                  )
+                }
+              }
+            }
           }
           HorizontalDivider(thickness = 1.dp, color = DividerSubtle)
         }

@@ -149,6 +149,8 @@ class AutoAccountCreateRobolectricTest {
     assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://m.facebook.com/reg/"))
     assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://www.facebook.com/home.php"))
     assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://fb.com/reg/"))
+    assertTrue(XAccountAutomationBridge.isTrustedAccountHost("https://auth.meta.com/signup"))
+    assertTrue(XAccountAutomationBridge.isOfficialSignupUrl("https://auth.meta.com/signup"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("http://m.facebook.com/reg/"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://evil-facebook.com/reg/"))
     assertFalse(XAccountAutomationBridge.isTrustedAccountHost("https://facebook.com.phish.example/"))

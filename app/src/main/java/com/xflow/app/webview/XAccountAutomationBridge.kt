@@ -1,6 +1,8 @@
 package com.xflow.app.webview
 
 import android.net.Uri
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.WebView
 import com.xflow.app.data.AutomationProfileDraft
 import com.xflow.app.data.XSignupPageState
@@ -42,6 +44,12 @@ data class AutomationInspectionResult(
   val hasCaptchaChallenge: Boolean = false,
   val otpConfirmationDetected: Boolean = false,
   val pageErrorText: String = "",
+  val pageHeading: String = "",
+  val tapLabel: String = "",
+  val tapX: Float = -1f,
+  val tapY: Float = -1f,
+  val viewportW: Float = 0f,
+  val viewportH: Float = 0f,
   val looksCompleted: Boolean = false,
 )
 
@@ -66,13 +74,53 @@ object XAccountAutomationBridge {
     return host == "facebook.com" ||
       host.endsWith(".facebook.com") ||
       host == "fb.com" ||
-      host.endsWith(".fb.com")
+      host.endsWith(".fb.com") ||
+      host == "meta.com" ||
+      host.endsWith(".meta.com")
   }
 
   fun isOfficialSignupUrl(url: String?): Boolean {
     if (!isTrustedAccountHost(url)) return false
+    val uri = Uri.parse(url)
+    val host = uri.host?.lowercase().orEmpty()
+    val path = uri.path?.lowercase().orEmpty().trimEnd('/')
+    if (path == "/reg" ||
+      path == "/r.php" ||
+      path.startsWith("/reg/") ||
+      path.startsWith("/signup") ||
+      path.startsWith("/caa") ||
+      path.startsWith("/onboarding") ||
+      path.startsWith("/wbloks") ||
+      path.startsWith("/account") ||
+      path.startsWith("/create") ||
+      path.startsWith("/confirmemail") ||
+      path.startsWith("/confirmphone")
+    ) {
+      return true
+    }
+    if (host == "meta.com" || host.endsWith(".meta.com")) {
+      return path.startsWith("/auth") ||
+        path.startsWith("/signup") ||
+        path.startsWith("/register") ||
+        path.startsWith("/account") ||
+        path.startsWith("/create") ||
+        path.startsWith("/onboarding") ||
+        path.startsWith("/caa") ||
+        path.isEmpty()
+    }
+    return false
+  }
+
+  /**
+   * True when the WebView is already on an in-progress Facebook/Meta page (not login/home)
+   * so Retry OTP continues from the current step instead of reloading back to "Get started".
+   */
+  fun isActiveSignupSessionUrl(url: String?): Boolean {
+    if (!isTrustedAccountHost(url)) return false
+    if (isOfficialSignupUrl(url)) return true
+    if (isKnownLoginUrl(url)) return false
     val path = Uri.parse(url).path?.lowercase().orEmpty().trimEnd('/')
-    return path == "/reg" || path == "/r.php" || path.startsWith("/reg/")
+    return path != "/home" && path != "/home.php" && path.isNotEmpty()
   }
 
   fun isKnownLoginUrl(url: String?): Boolean {
@@ -107,8 +155,22 @@ object XAccountAutomationBridge {
     bodyTextLength: Int = 100,
     rawPageStage: String = "",
   ): XSignupPageState {
+    val hasRecognizedRawStage =
+      rawPageStage == "LANDING" ||
+        rawPageStage == "SIGNUP_ENTRY" ||
+        rawPageStage == "DETAILS_FORM" ||
+        rawPageStage == "NAME_STEP" ||
+        rawPageStage == "PHONE_STEP" ||
+        rawPageStage == "BIRTHDAY_STEP" ||
+        rawPageStage == "GENDER_STEP" ||
+        rawPageStage == "SMS_CHANNEL_STEP" ||
+        rawPageStage == "PASSWORD_STEP" ||
+        rawPageStage == "REVIEW_STEP" ||
+        rawPageStage == "OTP_STEP" ||
+        rawPageStage == "EMAIL_VERIFY"
     if (documentReadyState.isNotBlank() && documentReadyState != "complete" &&
-      !hasOtpField && !hasNameField && !hasBirthDateSelects && !isLoginPage && !hasCreateAccountButton
+      !hasOtpField && !hasNameField && !hasBirthDateSelects && !isLoginPage &&
+      !hasCreateAccountButton && !hasRecognizedRawStage
     ) {
       return XSignupPageState.LOADING
     }
@@ -142,7 +204,11 @@ object XAccountAutomationBridge {
     if (rawPageStage == "EMAIL_VERIFY") return XSignupPageState.EMAIL_VERIFICATION_PAGE
     if (rawPageStage == "LOGIN_PAGE") return XSignupPageState.LOGIN_PAGE
     if (rawPageStage == "SIGNUP_ENTRY" || rawPageStage == "LANDING") return XSignupPageState.SIGNUP_ENTRY
-    if (rawPageStage == "DETAILS_FORM" || rawPageStage == "PASSWORD_STEP" || rawPageStage == "REVIEW_STEP") {
+    if (rawPageStage == "DETAILS_FORM" || rawPageStage == "NAME_STEP" || rawPageStage == "PHONE_STEP" ||
+      rawPageStage == "BIRTHDAY_STEP" || rawPageStage == "GENDER_STEP" ||
+      rawPageStage == "SMS_CHANNEL_STEP" || rawPageStage == "PASSWORD_STEP" ||
+      rawPageStage == "REVIEW_STEP"
+    ) {
       return XSignupPageState.CREATE_ACCOUNT_FORM
     }
     if (rawPageStage == "COMPLETED") return XSignupPageState.SIGNUP_COMPLETED
@@ -273,27 +339,39 @@ object XAccountAutomationBridge {
           "text me again", "send a new code", "resend otp", "resend",
           "কোড পাইনি", "আবার কোড পাঠান", "পুনরায় পাঠান"
         ]);
-        if (!clicked) {
+        if (clicked) {
+          res.clickedPrimaryAction = true;
+        } else {
           var links = Array.prototype.slice.call(document.querySelectorAll('a, span, div[role="button"], button'));
           for (var i = 0; i < links.length; i++) {
             var el = links[i];
             if (!isVisible(el)) continue;
-            var t = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+            var t = normalizeLabel(el);
             if (t.indexOf("didn't get") !== -1 || t.indexOf("didnt get") !== -1 ||
                 t.indexOf("send sms again") !== -1 || t.indexOf("text me again") !== -1 ||
                 t.indexOf("resend") !== -1 || t.indexOf("send code again") !== -1 ||
                 t.indexOf("কোড পাইনি") !== -1 || t.indexOf("আবার কোড পাঠান") !== -1) {
-              el.click();
-              return "true";
+              res.clickedPrimaryAction = scheduleNativeTap(el, t);
+              break;
             }
           }
         }
-        return clicked ? "true" : "false";
+        return JSON.stringify(res);
       })();
       """.trimIndent()
     try {
       webView.evaluateJavascript(script) { raw ->
-        onResult(raw?.contains("true") == true)
+        val parsed = parseInspectionResult(raw)
+        if (parsed.clickedPrimaryAction) {
+          if (parsed.tapX >= 0f && parsed.tapY >= 0f && parsed.viewportW > 0f && parsed.viewportH > 0f) {
+            if (!performNativeTap(webView, parsed)) {
+              runFallbackPendingTap(webView)
+            }
+          }
+          onResult(true)
+        } else {
+          onResult(raw?.contains("true") == true)
+        }
       }
     } catch (_: Exception) {
       onResult(false)
@@ -355,7 +433,14 @@ object XAccountAutomationBridge {
   ) {
     try {
       webView.evaluateJavascript(script) { rawResult ->
-        onResult(parseInspectionResult(rawResult))
+        val parsed = parseInspectionResult(rawResult)
+        if (parsed.tapX >= 0f && parsed.tapY >= 0f && parsed.viewportW > 0f && parsed.viewportH > 0f) {
+          val tapped = performNativeTap(webView, parsed)
+          if (!tapped) {
+            runFallbackPendingTap(webView)
+          }
+        }
+        onResult(parsed)
       }
     } catch (_: Exception) {
       onResult(
@@ -364,6 +449,59 @@ object XAccountAutomationBridge {
           url = webView.url.orEmpty(),
         ),
       )
+    }
+  }
+
+  /**
+   * Dispatches a trusted Android MotionEvent (ACTION_DOWN -> ACTION_UP) directly onto the WebView
+   * at the normalized CSS viewport center returned by JS. Meta Bloks / React Native Web buttons
+   * frequently ignore synthetic JS click() events where event.isTrusted === false.
+   */
+  internal fun performNativeTap(webView: WebView, result: AutomationInspectionResult): Boolean {
+    val w = webView.width
+    val h = webView.height
+    if (w <= 0 || h <= 0 || result.viewportW <= 0f || result.viewportH <= 0f) return false
+    val vx = (result.tapX / result.viewportW) * w.toFloat()
+    val vy = (result.tapY / result.viewportH) * h.toFloat()
+    if (vx !in 1f..(w - 1f) || vy !in 1f..(h - 1f)) return false
+    return try {
+      webView.post {
+        try {
+          val downTime = SystemClock.uptimeMillis()
+          val downEvent = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, vx, vy, 0)
+          webView.dispatchTouchEvent(downEvent)
+          downEvent.recycle()
+          webView.postDelayed(
+            {
+              try {
+                val upTime = SystemClock.uptimeMillis()
+                val upEvent = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, vx, vy, 0)
+                webView.dispatchTouchEvent(upEvent)
+                upEvent.recycle()
+              } catch (_: Exception) {
+                // Safe no-op if WebView detached mid-tap
+              }
+            },
+            65L,
+          )
+        } catch (_: Exception) {
+          // Safe no-op if WebView detached
+        }
+      }
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun runFallbackPendingTap(webView: WebView) {
+    try {
+      webView.evaluateJavascript(
+        "(function(){var el=window.__fbflowPendingTapEl;window.__fbflowPendingTapEl=null;if(el){try{el.click();}catch(e){}}})();",
+        null,
+      )
+    } catch (_: Exception) {
+      // Safe no-op
     }
   }
 
@@ -450,6 +588,12 @@ object XAccountAutomationBridge {
         hasCaptchaChallenge = json.optBoolean("hasCaptchaChallenge", false),
         otpConfirmationDetected = otpConfirm,
         pageErrorText = json.optString("pageErrorText"),
+        pageHeading = json.optString("pageHeading"),
+        tapLabel = json.optString("tapLabel"),
+        tapX = json.optDouble("tapX", -1.0).toFloat(),
+        tapY = json.optDouble("tapY", -1.0).toFloat(),
+        viewportW = json.optDouble("viewportW", 0.0).toFloat(),
+        viewportH = json.optDouble("viewportH", 0.0).toFloat(),
         looksCompleted = looksCompleted,
       )
     } catch (_: Exception) {
@@ -462,7 +606,8 @@ object XAccountAutomationBridge {
     var host = (window.location.hostname || '').toLowerCase();
     var isTrusted = window.location.protocol === 'https:' && (
       host === 'facebook.com' || host.endsWith('.facebook.com') ||
-      host === 'fb.com' || host.endsWith('.fb.com')
+      host === 'fb.com' || host.endsWith('.fb.com') ||
+      host === 'meta.com' || host.endsWith('.meta.com')
     );
     var res = {
       isAllowedHost: isTrusted,
@@ -499,6 +644,12 @@ object XAccountAutomationBridge {
       hasCaptchaChallenge: false,
       otpConfirmationDetected: false,
       pageErrorText: '',
+      pageHeading: '',
+      tapLabel: '',
+      tapX: -1,
+      tapY: -1,
+      viewportW: 0,
+      viewportH: 0,
       looksCompleted: false
     };
     if (!isTrusted) { return JSON.stringify(res); }
@@ -507,6 +658,14 @@ object XAccountAutomationBridge {
       if (!el) return false;
       var style = window.getComputedStyle(el);
       if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    function isLayoutPresent(el) {
+      if (!el) return false;
+      var style = window.getComputedStyle(el);
+      if (!style || style.display === 'none' || style.visibility === 'hidden') return false;
       var r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0;
     }
@@ -520,18 +679,78 @@ object XAccountAutomationBridge {
 
     function setNativeValue(el, value) {
       if (!el || value === undefined || value === null) return false;
+      var nextVal = String(value);
       try { el.focus(); } catch (e) {}
+      var prevVal = String(el.value || '');
       var proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
       var desc = Object.getOwnPropertyDescriptor(proto, 'value');
       if (desc && desc.set) {
-        desc.set.call(el, String(value));
+        desc.set.call(el, nextVal);
       } else {
-        el.value = String(value);
+        el.value = nextVal;
       }
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+        try { el._valueTracker.setValue(prevVal); } catch (e) {}
+      }
+      try {
+        if (typeof InputEvent !== 'undefined') {
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, data: nextVal, inputType: 'insertText' }));
+        } else {
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } catch (e) {
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       el.dispatchEvent(new Event('change', { bubbles: true }));
       try { el.blur(); } catch (e) {}
       return true;
+    }
+
+    function setMaskedDateInputValue(el, formattedDate, digitsOnlyDate) {
+      if (!el) return false;
+      if (el.readOnly) return false;
+      var expectedYear = String(digitsOnlyDate || '').slice(-4);
+      function hasExpectedDigits(val) {
+        var digits = String(val || '').replace(/\D/g, '');
+        if (digits.length < 6) return false;
+        return !expectedYear || digits.indexOf(expectedYear) !== -1;
+      }
+      if (hasExpectedDigits(el.value)) return true;
+
+      setNativeValue(el, formattedDate);
+      if (hasExpectedDigits(el.value)) return true;
+
+      // Fallback for React/Bloks masked date inputs that reject prototype setter
+      try {
+        el.focus();
+        if (typeof el.select === 'function') el.select();
+        if (document.execCommand) {
+          document.execCommand('selectAll', false, null);
+          document.execCommand('insertText', false, formattedDate);
+        }
+      } catch (e) {}
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      try { el.blur(); } catch (e) {}
+      if (hasExpectedDigits(el.value)) return true;
+
+      // Last attempt: insert raw digits (for auto-slash masks like MM/DD/YYYY)
+      if (digitsOnlyDate) {
+        setNativeValue(el, digitsOnlyDate);
+        if (hasExpectedDigits(el.value)) return true;
+        try {
+          el.focus();
+          if (document.execCommand) {
+            document.execCommand('selectAll', false, null);
+            document.execCommand('insertText', false, digitsOnlyDate);
+          }
+        } catch (e) {}
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        try { el.blur(); } catch (e) {}
+        if (hasExpectedDigits(el.value)) return true;
+      }
+      return false;
     }
 
     function detectCaptcha() {
@@ -591,20 +810,153 @@ object XAccountAutomationBridge {
       return false;
     }
 
-    function detectErrorText() {
-      var alerts = Array.prototype.slice.call(
-        document.querySelectorAll('[role="alert"], #reg_error_inner, #globalContainer [data-testid="error"], ._585n')
-      );
-      for (var i = 0; i < alerts.length; i++) {
-        if (isVisible(alerts[i])) {
-          var t = String(alerts[i].innerText || '').trim();
-          if (t.length > 0 && t.length < 240) return t;
+    function detectPageHeading() {
+      var headings = Array.prototype.slice.call(document.querySelectorAll('h1, h2, [role="heading"]'));
+      for (var i = 0; i < headings.length; i++) {
+        var h = headings[i];
+        if (!isVisible(h)) continue;
+        var txt = String(h.innerText || h.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length >= 4 && txt.length <= 90) return txt;
+      }
+      var bodyLines = String((document.body && document.body.innerText) || '').split(/\n+/);
+      for (var j = 0; j < Math.min(bodyLines.length, 6); j++) {
+        var line = String(bodyLines[j] || '').replace(/\s+/g, ' ').trim();
+        if (line.length >= 4 && line.length <= 80 && line.toLowerCase() !== 'x' && line !== '×') {
+          return line;
         }
       }
       return '';
     }
 
+    function detectErrorText() {
+      var alerts = Array.prototype.slice.call(
+        document.querySelectorAll('[role="alert"], [aria-live="assertive"], #reg_error_inner, #globalContainer [data-testid="error"], ._585n')
+      );
+      for (var i = 0; i < alerts.length; i++) {
+        if (isVisible(alerts[i])) {
+          var t = String(alerts[i].innerText || '').replace(/\s+/g, ' ').trim();
+          if (t.length > 0 && t.length < 240) return t;
+        }
+      }
+      var polite = Array.prototype.slice.call(document.querySelectorAll('[aria-live="polite"]'));
+      var errRe = /(invalid|incorrect|try again|too many|error|couldn't|unable|already in use|not valid|please enter a valid|wrong|required|ভুল|অবৈধ|সমস্যা|চেষ্টা করুন)/i;
+      for (var j = 0; j < polite.length; j++) {
+        if (!isVisible(polite[j])) continue;
+        var pt = String(polite[j].innerText || '').replace(/\s+/g, ' ').trim();
+        if (pt.length > 3 && pt.length < 200 && errRe.test(pt)) return pt;
+      }
+      return '';
+    }
+
+    function normalizeLabel(el) {
+      if (!el) return '';
+      var raw = String(el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || '');
+      return raw.replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    function isExcludedActionLabel(label) {
+      if (!label) return true;
+      return label === 'log in' || label === 'login' || label === 'লগ ইন' ||
+        label === 'find my account' || label === 'find your account' || label === 'অ্যাকাউন্ট খুঁজুন' ||
+        label === 'i already have an account' || label === 'already have an account' ||
+        label === 'forgot password' || label === 'forgotten password' || label === 'পাসওয়ার্ড ভুলে গেছেন' ||
+        label === 'close' || label === 'dismiss' || label === 'back' || label === 'cancel' ||
+        label === '×' || label === 'x' || label === 'বন্ধ করুন' || label === 'বাতিল' ||
+        label === 'learn more' || label === 'privacy policy' || label === 'terms' || label === 'cookies policy' ||
+        label === 'sign up with email' || label === 'use email instead' || label === 'ইমেইল দিয়ে সাইন আপ করুন';
+    }
+
+    function findClickableAncestor(el) {
+      var cur = el;
+      for (var depth = 0; depth < 6 && cur && cur !== document.body; depth++) {
+        var tag = String(cur.tagName || '').toLowerCase();
+        var role = String(cur.getAttribute && cur.getAttribute('role') || '').toLowerCase();
+        if (tag === 'button' || tag === 'a' || tag === 'input' || role === 'button' || role === 'link' ||
+            (cur.getAttribute && cur.getAttribute('tabindex') === '0')) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return el;
+    }
+
+    function triggerTap(el) {
+      if (!el) return false;
+      var target = findClickableAncestor(el);
+      try { target.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+      try { if (target.focus) target.focus(); } catch (e) {}
+      var r = target.getBoundingClientRect ? target.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      var cx = Math.round(r.left + r.width / 2);
+      var cy = Math.round(r.top + r.height / 2);
+      var mouseOpts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
+      try {
+        if (typeof PointerEvent !== 'undefined') {
+          target.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ pointerType: 'touch', isPrimary: true }, mouseOpts)));
+        }
+      } catch (e) {}
+      try { target.dispatchEvent(new MouseEvent('mousedown', mouseOpts)); } catch (e) {}
+      try {
+        if (typeof PointerEvent !== 'undefined') {
+          target.dispatchEvent(new PointerEvent('pointerup', Object.assign({ pointerType: 'touch', isPrimary: true }, mouseOpts)));
+        }
+      } catch (e) {}
+      try { target.dispatchEvent(new MouseEvent('mouseup', mouseOpts)); } catch (e) {}
+      try { target.click(); } catch (e) {
+        try { target.dispatchEvent(new MouseEvent('click', mouseOpts)); } catch (e2) {}
+      }
+      return true;
+    }
+
+    function scheduleNativeTap(el, labelHint) {
+      if (!el) return false;
+      var target = findClickableAncestor(el);
+      try { target.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+      var r = target.getBoundingClientRect ? target.getBoundingClientRect() : null;
+      var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+      var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+      window.__fbflowPendingTapEl = target;
+      res.tapLabel = String(labelHint || normalizeLabel(target) || '').slice(0, 60);
+      if (r && r.width > 0 && r.height > 0 && vw > 0 && vh > 0) {
+        var cx = r.left + r.width / 2;
+        var cy = r.top + r.height / 2;
+        if (cx >= 1 && cx <= vw - 1 && cy >= 1 && cy <= vh - 1) {
+          res.tapX = cx;
+          res.tapY = cy;
+          res.viewportW = vw;
+          res.viewportH = vh;
+          return true;
+        }
+      }
+      return triggerTap(target);
+    }
+
     function findPrimaryButton(keywords) {
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"], a[role="button"], [tabindex="0"]'));
+      // 1. Exact keyword match first (prevents accidental clicks on close/submit/find-my-account)
+      for (var k = 0; k < keywords.length; k++) {
+        for (var i = 0; i < buttons.length; i++) {
+          var btn = buttons[i];
+          if (!isButtonEnabled(btn)) continue;
+          var label = normalizeLabel(btn);
+          if (isExcludedActionLabel(label)) continue;
+          if (label === keywords[k]) {
+            return btn;
+          }
+        }
+      }
+      // 2. Prefix match on standard buttons
+      for (var k2 = 0; k2 < keywords.length; k2++) {
+        for (var i2 = 0; i2 < buttons.length; i2++) {
+          var btn2 = buttons[i2];
+          if (!isButtonEnabled(btn2)) continue;
+          var label2 = normalizeLabel(btn2);
+          if (isExcludedActionLabel(label2)) continue;
+          if (label2.indexOf(keywords[k2]) === 0 && label2.length < 40) {
+            return btn2;
+          }
+        }
+      }
+      // 3. Direct form submit fallback (excluding login/find-account/close)
       var directSelectors = [
         'button[name="websubmit"]',
         'button[name="submit"]',
@@ -614,21 +966,21 @@ object XAccountAutomationBridge {
       for (var d = 0; d < directSelectors.length; d++) {
         var el = document.querySelector(directSelectors[d]);
         if (isButtonEnabled(el)) {
-          var elLabel = String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim().toLowerCase();
-          if (elLabel !== 'log in' && elLabel !== 'login' && elLabel !== 'লগ ইন') {
+          var elLabel = normalizeLabel(el);
+          if (!isExcludedActionLabel(elLabel)) {
             return el;
           }
         }
       }
-      var buttons = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"], input[type="submit"], a[role="button"]'));
-      for (var k = 0; k < keywords.length; k++) {
-        for (var i = 0; i < buttons.length; i++) {
-          var btn = buttons[i];
-          if (!isButtonEnabled(btn)) continue;
-          var label = String(btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim().toLowerCase();
-          if (label === 'log in' || label === 'login' || label === 'লগ ইন') continue;
-          if (label === keywords[k] || label.indexOf(keywords[k]) === 0) {
-            return btn;
+      // 4. Meta Bloks div/span exact text button fallback
+      var fallbackNodes = Array.prototype.slice.call(document.querySelectorAll('span, div, a'));
+      for (var fk = 0; fk < keywords.length; fk++) {
+        for (var fi = 0; fi < fallbackNodes.length; fi++) {
+          var fn = fallbackNodes[fi];
+          if (!isVisible(fn) || fn.children.length > 2) continue;
+          var fLabel = normalizeLabel(fn);
+          if (fLabel === keywords[fk] && !isExcludedActionLabel(fLabel)) {
+            return findClickableAncestor(fn);
           }
         }
       }
@@ -638,29 +990,64 @@ object XAccountAutomationBridge {
     function clickPrimaryButton(keywords) {
       var btn = findPrimaryButton(keywords);
       if (btn) {
-        btn.click();
-        return true;
+        return scheduleNativeTap(btn, normalizeLabel(btn));
       }
       return false;
     }
 
     function clickCreateIfNeeded() {
-      var byTestId = document.querySelector('[data-testid="open-registration-form-button"], a[href*="/reg/"], a[href*="/r.php"]');
-      if (isButtonEnabled(byTestId)) {
-        byTestId.click();
-        return true;
+      var entryKeywords = [
+        'get started',
+        'create new account',
+        'create account',
+        'শুরু করুন',
+        'নতুন অ্যাকাউন্ট তৈরি করুন',
+        'নতুন অ্যাকাউন্ট',
+        'অ্যাকাউন্ট তৈরি করুন'
+      ];
+      // 1. Prioritize exact visible CTA text (handles Meta Account "Get started" button safely)
+      var candidates = Array.prototype.slice.call(
+        document.querySelectorAll('button, [role="button"], a, [tabindex="0"], input[type="button"], input[type="submit"]')
+      );
+      for (var k = 0; k < entryKeywords.length; k++) {
+        for (var i = 0; i < candidates.length; i++) {
+          var btn = candidates[i];
+          if (!isButtonEnabled(btn)) continue;
+          var label = normalizeLabel(btn);
+          if (isExcludedActionLabel(label)) continue;
+          if (label === entryKeywords[k]) {
+            return scheduleNativeTap(btn, label);
+          }
+        }
       }
-      var candidates = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"]'));
-      for (var i = 0; i < candidates.length; i++) {
-        var btn = candidates[i];
-        if (!isButtonEnabled(btn)) continue;
-        var label = String(btn.innerText || btn.getAttribute('aria-label') || '').trim().toLowerCase();
-        var href = String(btn.getAttribute('href') || '').toLowerCase();
-        if (label === 'create new account' || label === 'create account' ||
-            label === 'get started' || label === 'নতুন অ্যাকাউন্ট তৈরি করুন' ||
-            label === 'শুরু করুন' || href.indexOf('/reg') !== -1 || href.indexOf('/r.php') !== -1) {
-          btn.click();
-          return true;
+      // 2. Fallback for Bloks <span>/<div> rendered without role="button"
+      var leafNodes = Array.prototype.slice.call(document.querySelectorAll('span, div'));
+      for (var lk = 0; lk < entryKeywords.length; lk++) {
+        for (var li = 0; li < leafNodes.length; li++) {
+          var node = leafNodes[li];
+          if (!isVisible(node) || node.children.length > 1) continue;
+          var nLabel = normalizeLabel(node);
+          if (nLabel === entryKeywords[lk]) {
+            return scheduleNativeTap(node, nLabel);
+          }
+        }
+      }
+      // 3. Explicit data-testid / registration link fallback (never clicking self-URL or close icons)
+      var byTestId = document.querySelector('[data-testid="open-registration-form-button"]');
+      if (isButtonEnabled(byTestId)) {
+        return scheduleNativeTap(byTestId, normalizeLabel(byTestId));
+      }
+      var curPath = String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
+      var links = Array.prototype.slice.call(document.querySelectorAll('a[href*="/reg/"], a[href*="/r.php"]'));
+      for (var ai = 0; ai < links.length; ai++) {
+        var lnk = links[ai];
+        if (!isButtonEnabled(lnk)) continue;
+        var lnkLabel = normalizeLabel(lnk);
+        if (isExcludedActionLabel(lnkLabel)) continue;
+        var href = String(lnk.getAttribute('href') || '').toLowerCase();
+        var cleanHrefPath = href.replace(/^https?:\/\/[^\/]+/, '').split('?')[0].replace(/\/+$/, '');
+        if (cleanHrefPath && cleanHrefPath !== curPath) {
+          return scheduleNativeTap(lnk, lnkLabel);
         }
       }
       return false;
@@ -671,16 +1058,191 @@ object XAccountAutomationBridge {
       for (var i = 0; i < nodes.length; i++) {
         var el = nodes[i];
         if (!isVisible(el)) continue;
-        var txt = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+        var txt = normalizeLabel(el);
         if (txt === 'sign up with mobile number' || txt === 'sign up with phone number' ||
             txt.indexOf('sign up with mobile') !== -1 || txt.indexOf('sign up with phone') !== -1 ||
             txt === 'use mobile number' || txt === 'use mobile number instead' ||
             txt === 'use phone number instead' || txt.indexOf('মোবাইল নম্বর দিয়ে') !== -1) {
-          el.click();
-          return true;
+          return scheduleNativeTap(el, txt);
         }
       }
       return false;
+    }
+
+    function isSmsChannelPageContext() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf('how do you want to receive') !== -1 ||
+        bodyText.indexOf('choose how to get') !== -1 ||
+        bodyText.indexOf('choose a way to confirm') !== -1 ||
+        (bodyText.indexOf('via sms') !== -1 && bodyText.indexOf('whatsapp') !== -1);
+    }
+
+    function selectSmsChannelIfPrompted() {
+      if (!isSmsChannelPageContext()) {
+        window.__fbflowSmsPickedKey = '';
+        return { prompted: false, tapped: false };
+      }
+      var smsKey = String(window.location.href || '') + ':' + detectPageHeading();
+      var radios = Array.prototype.slice.call(document.querySelectorAll('input[type="radio"], [role="radio"]'));
+      for (var ri = 0; ri < radios.length; ri++) {
+        var r = radios[ri];
+        var rt = getInputHintText(r) + ' ' + normalizeLabel(r);
+        if (rt.indexOf('sms') !== -1 || rt.indexOf('text message') !== -1) {
+          if (r.checked || String(r.getAttribute('aria-checked') || '').toLowerCase() === 'true') {
+            return { prompted: true, tapped: false, alreadySelected: true };
+          }
+        }
+      }
+      if (window.__fbflowSmsPickedKey === smsKey) {
+        return { prompted: true, tapped: false, alreadySelected: true };
+      }
+      var nodes = Array.prototype.slice.call(document.querySelectorAll('label, [role="radio"], [role="button"], button, span, div'));
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!isVisible(el) || (el.children && el.children.length > 3)) continue;
+        var txt = normalizeLabel(el);
+        if (txt === 'sms' || txt === 'send code via sms' || txt === 'get code via sms' || txt.indexOf('text message') !== -1) {
+          window.__fbflowSmsPickedKey = smsKey;
+          return { prompted: true, tapped: scheduleNativeTap(el, 'sms'), alreadySelected: false };
+        }
+      }
+      return { prompted: true, tapped: false, alreadySelected: false };
+    }
+
+    function getInputHintText(inp) {
+      if (!inp) return '';
+      var parts = [
+        inp.name || '',
+        inp.id || '',
+        inp.autocomplete || '',
+        inp.getAttribute('aria-label') || '',
+        inp.placeholder || '',
+        inp.getAttribute('data-testid') || ''
+      ];
+      if (inp.id) {
+        try {
+          var lbl = document.querySelector('label[for="' + inp.id.replace(/"/g, '\\"') + '"]');
+          if (lbl) parts.push(lbl.innerText || lbl.textContent || '');
+        } catch (e) {}
+      }
+      var ariaBy = inp.getAttribute('aria-labelledby');
+      if (ariaBy) {
+        var refIds = ariaBy.split(/\s+/);
+        for (var ri = 0; ri < refIds.length; ri++) {
+          var ref = refIds[ri] ? document.getElementById(refIds[ri]) : null;
+          if (ref) parts.push(ref.innerText || ref.textContent || '');
+        }
+      }
+      var wrappingLabel = inp.closest ? inp.closest('label') : null;
+      if (wrappingLabel) {
+        parts.push(wrappingLabel.innerText || wrappingLabel.textContent || '');
+      }
+      var parent = inp.parentElement;
+      for (var d = 0; d < 2 && parent; d++) {
+        var childInputs = parent.querySelectorAll ? parent.querySelectorAll('input').length : 0;
+        if (childInputs > 1) break;
+        var pText = String(parent.innerText || '').replace(/\s+/g, ' ').trim();
+        if (pText.length > 0 && pText.length <= 90) {
+          parts.push(pText);
+        }
+        parent = parent.parentElement;
+      }
+      return parts.join(' ').toLowerCase();
+    }
+
+    function isEditableInputType(inp) {
+      if (!inp || inp.tagName !== 'INPUT') return false;
+      var tp = String(inp.type || 'text').toLowerCase();
+      return tp !== 'hidden' && tp !== 'password' && tp !== 'radio' &&
+        tp !== 'checkbox' && tp !== 'submit' && tp !== 'button' && tp !== 'image' && tp !== 'file';
+    }
+
+    function isBirthdayPageContext() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf("what's your birthday") !== -1 ||
+        bodyText.indexOf('whats your birthday') !== -1 ||
+        bodyText.indexOf('choose your date of birth') !== -1 ||
+        bodyText.indexOf('why do i need to provide my birthday') !== -1 ||
+        bodyText.indexOf('birthday (mm/dd/yyyy)') !== -1 ||
+        bodyText.indexOf('birthday (dd/mm/yyyy)') !== -1 ||
+        bodyText.indexOf('birthday (yyyy-mm-dd)') !== -1 ||
+        bodyText.indexOf('আপনার জন্মতারিখ') !== -1 ||
+        bodyText.indexOf('জন্মতারিখ লিখুন') !== -1;
+    }
+
+    function isMobileNumberPageContext() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf("what's your mobile number") !== -1 ||
+        bodyText.indexOf('enter your mobile number') !== -1 ||
+        bodyText.indexOf("what's your phone number") !== -1 ||
+        bodyText.indexOf('আপনার মোবাইল নম্বর') !== -1;
+    }
+
+    function isBirthdayHintText(hint) {
+      return hint.indexOf('birthday') !== -1 ||
+        hint.indexOf('date of birth') !== -1 ||
+        hint.indexOf('mm/dd/yyyy') !== -1 ||
+        hint.indexOf('dd/mm/yyyy') !== -1 ||
+        hint.indexOf('yyyy-mm-dd') !== -1 ||
+        hint.indexOf('bday') !== -1 ||
+        hint.indexOf('জন্মতারিখ') !== -1;
+    }
+
+    function findBirthdayInput() {
+      // 1. Native <input type="date"> (including opacity:0 overlay pickers used by Meta Bloks!)
+      var dateInputs = Array.prototype.slice.call(document.querySelectorAll('input[type="date"]'));
+      for (var di = 0; di < dateInputs.length; di++) {
+        if (isLayoutPresent(dateInputs[di])) return dateInputs[di];
+      }
+      // 2. Explicit birthday / date-of-birth / age input (handles floating labels & masked inputs)
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        if (!isEditableInputType(inp) || !isLayoutPresent(inp)) continue;
+        var hint = getInputHintText(inp);
+        if (isBirthdayHintText(hint) || hint === 'age' || hint.indexOf(' বয়স') !== -1 || hint.indexOf('বয়স') !== -1) {
+          return inp;
+        }
+      }
+      // 3. Strictly on a birthday step screen, match the single editable text/tel/number input
+      if (isBirthdayPageContext()) {
+        var candidates = [];
+        for (var j = 0; j < inputs.length; j++) {
+          var cand = inputs[j];
+          if (isEditableInputType(cand) && isLayoutPresent(cand)) {
+            candidates.push(cand);
+          }
+        }
+        if (candidates.length === 1) return candidates[0];
+      }
+      return null;
+    }
+
+    function isNamePageContext() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf("what's your name") !== -1 ||
+        bodyText.indexOf('whats your name') !== -1 ||
+        bodyText.indexOf('enter the name you use in real life') !== -1 ||
+        bodyText.indexOf('আপনার নাম কী') !== -1 ||
+        bodyText.indexOf('আপনার নাম লিখুন') !== -1;
+    }
+
+    function isPasswordPageContext() {
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      return bodyText.indexOf('create a password') !== -1 ||
+        bodyText.indexOf('choose a password') !== -1 ||
+        bodyText.indexOf('পাসওয়ার্ড তৈরি করুন') !== -1;
+    }
+
+    function getVisibleEditableInputs() {
+      var out = [];
+      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
+      for (var i = 0; i < inputs.length; i++) {
+        if (isVisible(inputs[i]) && isEditableInputType(inputs[i])) {
+          out.push(inputs[i]);
+        }
+      }
+      return out;
     }
 
     function findFirstNameInput() {
@@ -690,9 +1252,12 @@ object XAccountAutomationBridge {
       for (var i = 0; i < inputs.length; i++) {
         var inp = inputs[i];
         if (!isVisible(inp)) continue;
-        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
-        var ph = String(inp.placeholder || '').toLowerCase();
-        if (al.indexOf('first name') !== -1 || ph.indexOf('first name') !== -1) return inp;
+        var hint = getInputHintText(inp);
+        if (hint.indexOf('first name') !== -1 || hint.indexOf('given name') !== -1 || hint.indexOf('প্রথম নাম') !== -1 || hint.indexOf('নামের প্রথম অংশ') !== -1) return inp;
+      }
+      if (isNamePageContext()) {
+        var vis = getVisibleEditableInputs();
+        if (vis.length === 2) return vis[0];
       }
       return null;
     }
@@ -704,10 +1269,12 @@ object XAccountAutomationBridge {
       for (var i = 0; i < inputs.length; i++) {
         var inp = inputs[i];
         if (!isVisible(inp)) continue;
-        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
-        var ph = String(inp.placeholder || '').toLowerCase();
-        if (al.indexOf('last name') !== -1 || al.indexOf('surname') !== -1 ||
-            ph.indexOf('last name') !== -1 || ph.indexOf('surname') !== -1) return inp;
+        var hint = getInputHintText(inp);
+        if (hint.indexOf('last name') !== -1 || hint.indexOf('surname') !== -1 || hint.indexOf('family name') !== -1 || hint.indexOf('পদবি') !== -1 || hint.indexOf('শেষ নাম') !== -1) return inp;
+      }
+      if (isNamePageContext()) {
+        var vis = getVisibleEditableInputs();
+        if (vis.length === 2) return vis[1];
       }
       return null;
     }
@@ -719,13 +1286,15 @@ object XAccountAutomationBridge {
       for (var i = 0; i < inputs.length; i++) {
         var inp = inputs[i];
         if (!isVisible(inp)) continue;
-        var nm = String(inp.name || '').toLowerCase();
-        var ac = String(inp.autocomplete || '').toLowerCase();
-        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
-        var ph = String(inp.placeholder || '').toLowerCase();
-        if (nm === 'name' || ac === 'name' || al === 'name' || al === 'full name' || ph === 'full name') {
+        var hint = getInputHintText(inp);
+        if (hint.indexOf('full name') !== -1 || hint.indexOf('পুরো নাম') !== -1 ||
+            String(inp.name || '').toLowerCase() === 'name' || String(inp.autocomplete || '').toLowerCase() === 'name') {
           return inp;
         }
+      }
+      if (isNamePageContext()) {
+        var vis = getVisibleEditableInputs();
+        if (vis.length === 1) return vis[0];
       }
       return null;
     }
@@ -737,11 +1306,10 @@ object XAccountAutomationBridge {
         if (!isVisible(inp)) continue;
         var nm = String(inp.name || '').toLowerCase();
         var ac = String(inp.autocomplete || '').toLowerCase();
-        var al = String(inp.getAttribute('aria-label') || '').toLowerCase();
-        var ph = String(inp.placeholder || '').toLowerCase();
+        var hint = getInputHintText(inp);
         if ((nm === 'username' || ac === 'username') &&
-            al.indexOf('email or phone') === -1 && ph.indexOf('email or phone') === -1 &&
-            al.indexOf('mobile number or email') === -1 && ph.indexOf('mobile number or email') === -1) {
+            hint.indexOf('email or phone') === -1 &&
+            hint.indexOf('mobile number or email') === -1) {
           return inp;
         }
       }
@@ -749,33 +1317,48 @@ object XAccountAutomationBridge {
     }
 
     function findPhoneInput() {
-      var telDirect = document.querySelector('input[type="tel"], input[autocomplete="tel"], input[name="phone"], input[name="contactpoint"]');
-      if (telDirect && isVisible(telDirect)) return telDirect;
+      if (isBirthdayPageContext()) return null;
+      var telDirect = Array.prototype.slice.call(
+        document.querySelectorAll('input[type="tel"], input[autocomplete="tel"], input[inputmode="tel"], input[name="phone"], input[name="mobile"], input[name="contactpoint"], input[name="contact_point"]')
+      );
+      for (var ti = 0; ti < telDirect.length; ti++) {
+        var tEl = telDirect[ti];
+        if (!isVisible(tEl)) continue;
+        if (isBirthdayHintText(getInputHintText(tEl))) continue;
+        return tEl;
+      }
       var regEmail = document.querySelector('input[name="reg_email__"]');
       if (regEmail && isVisible(regEmail)) {
         var rType = String(regEmail.type || '').toLowerCase();
-        var rLabel = String(regEmail.getAttribute('aria-label') || regEmail.placeholder || '').toLowerCase();
-        var isEmailOnly = rType === 'email' || (rLabel.indexOf('email') !== -1 && rLabel.indexOf('mobile') === -1 && rLabel.indexOf('phone') === -1 && rLabel.indexOf('number') === -1);
-        if (!isEmailOnly) return regEmail;
+        var rHint = getInputHintText(regEmail);
+        var isEmailOnly = rType === 'email' || (rHint.indexOf('email') !== -1 && rHint.indexOf('mobile') === -1 && rHint.indexOf('phone') === -1 && rHint.indexOf('number') === -1);
+        if (!isEmailOnly && !isBirthdayHintText(rHint)) return regEmail;
       }
       var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
       for (var i = 0; i < inputs.length; i++) {
         var el = inputs[i];
-        if (!isVisible(el)) continue;
+        if (!isVisible(el) || !isEditableInputType(el)) continue;
         var tp = String(el.type || '').toLowerCase();
-        if (tp === 'password' || tp === 'hidden' || tp === 'checkbox' || tp === 'radio' || tp === 'submit') continue;
-        var ac = String(el.autocomplete || '').toLowerCase();
-        var al = String(el.getAttribute('aria-label') || '').toLowerCase();
-        var ph = String(el.placeholder || '').toLowerCase();
-        if (al.indexOf('mobile number or email') !== -1 || ph.indexOf('mobile number or email') !== -1 ||
-            al.indexOf('email or phone') !== -1 || ph.indexOf('email or phone') !== -1) {
+        var hint = getInputHintText(el);
+        var im = String(el.getAttribute('inputmode') || '').toLowerCase();
+        if (isBirthdayHintText(hint) ||
+            hint.indexOf('mobile number or email') !== -1 || hint.indexOf('email or phone') !== -1) {
           continue;
         }
-        if (tp === 'tel' || ac === 'tel' ||
-            al.indexOf('mobile number') !== -1 || al.indexOf('phone number') !== -1 || al.indexOf('মোবাইল') !== -1 ||
-            ph.indexOf('mobile number') !== -1 || ph.indexOf('phone number') !== -1 || ph.indexOf('মোবাইল') !== -1) {
+        if (tp === 'tel' || im === 'tel' ||
+            hint.indexOf('mobile number') !== -1 || hint.indexOf('phone number') !== -1 ||
+            hint.indexOf('mobile') !== -1 || hint.indexOf('phone') !== -1 || hint.indexOf('মোবাইল') !== -1 || hint.indexOf('নম্বর') !== -1) {
           return el;
         }
+      }
+      if (isMobileNumberPageContext()) {
+        var cands = [];
+        for (var ci = 0; ci < inputs.length; ci++) {
+          if (isVisible(inputs[ci]) && isEditableInputType(inputs[ci])) {
+            cands.push(inputs[ci]);
+          }
+        }
+        if (cands.length === 1) return cands[0];
       }
       return null;
     }
@@ -825,25 +1408,20 @@ object XAccountAutomationBridge {
     }
 
     function hasPasswordInput() {
-      var regPw = document.querySelector('input[name="reg_passwd__"]');
+      var regPw = document.querySelector('input[name="reg_passwd__"], input[autocomplete="new-password"]');
       if (regPw && isVisible(regPw)) return regPw;
       var el = document.querySelector('input[type="password"]');
-      return (el && isVisible(el)) ? el : null;
+      if (el && isVisible(el)) return el;
+      if (isPasswordPageContext()) {
+        var vis = getVisibleEditableInputs();
+        if (vis.length === 1) return vis[0];
+      }
+      return null;
     }
 
     function hasDateOrAgeInput() {
-      var dateEl = document.querySelector('input[type="date"]');
-      if (dateEl && isVisible(dateEl)) return true;
-      var inputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-      for (var i = 0; i < inputs.length; i++) {
-        var inp = inputs[i];
-        if (!isVisible(inp)) continue;
-        var al = String(inp.getAttribute('aria-label') || inp.placeholder || inp.name || '').toLowerCase();
-        if (al === 'age' || al.indexOf('birthday') !== -1 || al.indexOf('date of birth') !== -1 || al.indexOf('জন্মতারিখ') !== -1 || al.indexOf('বয়স') !== -1) {
-          return true;
-        }
-      }
-      return false;
+      if (findBirthdayInput() !== null) return true;
+      return isBirthdayPageContext();
     }
 
     function hasBirthSelects() {
@@ -876,52 +1454,66 @@ object XAccountAutomationBridge {
       return false;
     }
 
+    function isGenderSelectedInDom() {
+      var checked = document.querySelector('input[name="sex"]:checked, [role="radio"][aria-checked="true"]');
+      if (checked) return true;
+      var key = String(window.location.href || '') + ':' + detectPageHeading();
+      return window.__fbflowGenderPickedKey === key;
+    }
+
     function selectGenderIfPresent() {
+      var key = String(window.location.href || '') + ':' + detectPageHeading();
       var radios = Array.prototype.slice.call(document.querySelectorAll('input[name="sex"]'));
       for (var i = 0; i < radios.length; i++) {
         var r = radios[i];
-        if (String(r.value) === '2' || String(r.value).toLowerCase() === 'male') {
-          if (r.checked) return true;
-          try { r.click(); } catch (e) {}
-          r.checked = true;
-          r.dispatchEvent(new Event('change', { bubbles: true }));
-          return true;
+        if (r.checked) return { selected: true, tappedOption: false };
+      }
+      if (window.__fbflowGenderPickedKey === key) {
+        return { selected: true, tappedOption: false };
+      }
+      for (var k = 0; k < radios.length; k++) {
+        var rk = radios[k];
+        if (String(rk.value) === '2' || String(rk.value).toLowerCase() === 'male') {
+          window.__fbflowGenderPickedKey = key;
+          var targetEl = isVisible(rk) ? rk : (rk.parentElement || rk);
+          return { selected: true, tappedOption: scheduleNativeTap(targetEl, 'male') };
         }
       }
       if (radios.length > 0) {
-        if (!radios[0].checked) {
-          try { radios[0].click(); } catch (e) {}
-          radios[0].checked = true;
-          radios[0].dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        return true;
+        window.__fbflowGenderPickedKey = key;
+        var firstTarget = isVisible(radios[0]) ? radios[0] : (radios[0].parentElement || radios[0]);
+        return { selected: true, tappedOption: scheduleNativeTap(firstTarget, 'gender') };
       }
-      if (!hasGenderField()) return false;
-      var labels = Array.prototype.slice.call(document.querySelectorAll('label, [role="radio"], [role="button"], button, span'));
+      if (!hasGenderField()) return { selected: false, tappedOption: false };
+      var labels = Array.prototype.slice.call(document.querySelectorAll('label, [role="radio"], [role="button"], button, span, div'));
       for (var j = 0; j < labels.length; j++) {
         var el = labels[j];
-        if (!isVisible(el)) continue;
-        var t = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
+        if (!isVisible(el) || (el.children && el.children.length > 2)) continue;
+        var t = normalizeLabel(el);
         if (t === 'male' || t === 'পুরুষ' || t === 'female' || t === 'মহিলা') {
-          el.click();
-          return true;
+          window.__fbflowGenderPickedKey = key;
+          return { selected: true, tappedOption: scheduleNativeTap(el, t) };
         }
       }
-      return false;
+      return { selected: false, tappedOption: false };
     }
 
     function detectCreateAccountButton() {
-      var byTestId = document.querySelector('[data-testid="open-registration-form-button"], a[href*="/reg/"], a[href*="/r.php"]');
+      var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
+      if (bodyText.indexOf('get started on facebook with a meta account') !== -1 ||
+          bodyText.indexOf('create a meta account') !== -1) {
+        return true;
+      }
+      var byTestId = document.querySelector('[data-testid="open-registration-form-button"]');
       if (isVisible(byTestId)) return true;
-      var nodes = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"]'));
+      var nodes = Array.prototype.slice.call(document.querySelectorAll('a, button, [role="button"], [tabindex="0"], span, div'));
       for (var i = 0; i < nodes.length; i++) {
         var el = nodes[i];
-        if (!isVisible(el)) continue;
-        var label = String(el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase();
-        var href = String(el.getAttribute('href') || '').toLowerCase();
+        if (!isVisible(el) || (el.children && el.children.length > 2)) continue;
+        var label = normalizeLabel(el);
         if (label === 'create new account' || label === 'create account' ||
-            label === 'নতুন অ্যাকাউন্ট তৈরি করুন' ||
-            href.indexOf('/reg/') !== -1 || href.indexOf('/r.php') !== -1) {
+            label === 'get started' || label === 'শুরু করুন' ||
+            label === 'নতুন অ্যাকাউন্ট তৈরি করুন') {
           return true;
         }
       }
@@ -951,6 +1543,7 @@ object XAccountAutomationBridge {
       var path = String(window.location.pathname || '').toLowerCase();
       var bodyText = String((document.body && document.body.innerText) || '').toLowerCase();
       var hasSignupInputs = findFirstNameInput() !== null || hasBirthSelects() || hasGenderField() ||
+        isBirthdayPageContext() ||
         document.querySelector('input[name="reg_email__"]') !== null ||
         document.querySelector('input[name="reg_passwd__"]') !== null ||
         document.querySelector('input[type="tel"]') !== null;
@@ -1100,32 +1693,49 @@ object XAccountAutomationBridge {
           res.foundAnyField = true;
         }
         if (pwInput && $qPass.length > 0) {
-          res.filledPassword = setNativeValue(pwInput, $qPass);
+          var curPass = String(pwInput.value || '');
+          res.filledPassword = curPass === $qPass ? true : setNativeValue(pwInput, $qPass);
           res.foundAnyField = true;
         }
 
-        // Fill <input type="date"> or age input if present
-        var dateInput = document.querySelector('input[type="date"]');
-        if (dateInput && isVisible(dateInput)) {
-          var padM = String($birthMonth).padStart(2, '0');
-          var padD = String($birthDay).padStart(2, '0');
-          if (setNativeValue(dateInput, String($birthYear) + '-' + padM + '-' + padD)) {
-            res.filledBirthDate = true;
-            res.foundAnyField = true;
-          }
-        } else {
-          var allInputs = Array.prototype.slice.call(document.querySelectorAll('input'));
-          for (var ai = 0; ai < allInputs.length; ai++) {
-            var aInp = allInputs[ai];
-            if (!isVisible(aInp)) continue;
-            var aLbl = String(aInp.getAttribute('aria-label') || aInp.placeholder || aInp.name || '').toLowerCase();
-            if (aLbl === 'age' || aLbl.indexOf('বয়স') !== -1) {
-              var approxAge = Math.max(18, new Date().getFullYear() - $birthYear);
-              if (setNativeValue(aInp, String(approxAge))) {
-                res.filledBirthDate = true;
-                res.foundAnyField = true;
-              }
+        // Fill Meta/Facebook birthday field: native date (incl. opacity:0 overlay), MM/DD/YYYY or DD/MM/YYYY masked text, age, or dropdowns
+        var padM = String($birthMonth).padStart(2, '0');
+        var padD = String($birthDay).padStart(2, '0');
+        var isoDate = String($birthYear) + '-' + padM + '-' + padD;
+        var usDate = padM + '/' + padD + '/' + String($birthYear);
+        var intlDate = padD + '/' + padM + '/' + String($birthYear);
+        var usDigits = padM + padD + String($birthYear);
+        var intlDigits = padD + padM + String($birthYear);
+        var isoDigits = String($birthYear) + padM + padD;
+        var bodyTextForBirth = String((document.body && document.body.innerText) || '').toLowerCase();
+
+        var bdayEl = findBirthdayInput();
+        if (bdayEl) {
+          res.foundAnyField = true;
+          var bType = String(bdayEl.type || '').toLowerCase();
+          var bHint = getInputHintText(bdayEl);
+          if (bType === 'date') {
+            if (setNativeValue(bdayEl, isoDate)) {
+              var afterIso = String(bdayEl.value || '').trim();
+              res.filledBirthDate = afterIso.indexOf(String($birthYear)) !== -1 || afterIso.length >= 8;
             }
+          } else if (bHint === 'age' || bHint.indexOf('বয়স') !== -1) {
+            var approxAge = Math.max(18, new Date().getFullYear() - $birthYear);
+            if (setNativeValue(bdayEl, String(approxAge))) {
+              res.filledBirthDate = String(bdayEl.value || '').trim().length > 0;
+            }
+          } else {
+            var formatHint = bHint + ' ' + bodyTextForBirth;
+            var formattedTarget = usDate;
+            var digitsTarget = usDigits;
+            if (formatHint.indexOf('dd/mm/yyyy') !== -1) {
+              formattedTarget = intlDate;
+              digitsTarget = intlDigits;
+            } else if (formatHint.indexOf('yyyy-mm-dd') !== -1) {
+              formattedTarget = isoDate;
+              digitsTarget = isoDigits;
+            }
+            res.filledBirthDate = setMaskedDateInputValue(bdayEl, formattedTarget, digitsTarget);
           }
         }
 
@@ -1171,60 +1781,97 @@ object XAccountAutomationBridge {
           res.foundAnyField = true;
         }
 
-        // Handle Facebook Gender step
-        if (res.hasGenderField && selectGenderIfPresent()) {
-          res.filledGender = true;
-          res.foundAnyField = true;
+        // Handle Facebook Gender step (2-step: pick option first via native tap, then tap Next on next poll)
+        var genderResult = { selected: false, tappedOption: false };
+        if (res.hasGenderField) {
+          genderResult = selectGenderIfPresent();
+          if (genderResult.selected) {
+            res.filledGender = true;
+            res.foundAnyField = true;
+          }
         }
 
+        res.pageHeading = detectPageHeading();
         res.pageErrorText = detectErrorText();
         var primaryKeywords = [
-          'i agree', 'agree', 'sign up', 'next', 'continue', 'send code', 'confirm', 'submit',
-          'আমি সম্মত', 'সম্মত', 'সাইন আপ করুন', 'সাইন আপ', 'পরবর্তী', 'চালিয়ে যান', 'নিশ্চিত করুন'
+          'i agree', 'agree', 'sign up', 'send code', 'continue', 'next', 'confirm', 'submit',
+          'not now', 'save', 'আমি সম্মত', 'সম্মত', 'সাইন আপ করুন', 'সাইন আপ', 'পরবর্তী', 'চালিয়ে যান', 'নিশ্চিত করুন'
         ];
         var nextBtn = findPrimaryButton(primaryKeywords);
         res.hasContinueButton = nextBtn !== null;
 
-        if (res.foundAnyField) {
-          res.pageStage = (pwInput && !firstInput && !visiblePhone) ? 'PASSWORD_STEP' : 'DETAILS_FORM';
+        if (res.foundAnyField || res.hasBirthDateSelects || res.hasGenderField) {
+          if (pwInput && !firstInput && !visiblePhone) {
+            res.pageStage = 'PASSWORD_STEP';
+          } else if (res.hasBirthDateSelects && !firstInput && !visiblePhone && !pwInput) {
+            res.pageStage = 'BIRTHDAY_STEP';
+          } else if (res.hasGenderField && !firstInput && !visiblePhone && !pwInput) {
+            res.pageStage = 'GENDER_STEP';
+          } else if ((firstInput || lastInput || genericName) && !visiblePhone && !pwInput) {
+            res.pageStage = 'NAME_STEP';
+          } else if (visiblePhone && !firstInput && !pwInput) {
+            res.pageStage = 'PHONE_STEP';
+          } else {
+            res.pageStage = 'DETAILS_FORM';
+          }
           if ($clickPrimaryWhenReady && !res.pageErrorText) {
-            if (visiblePhone !== null && res.filledPhone && nextBtn) {
-              nextBtn.click();
+            if (genderResult.tappedOption) {
               res.clickedPrimaryAction = true;
+            } else if (visiblePhone !== null && res.filledPhone && nextBtn) {
+              res.clickedPrimaryAction = scheduleNativeTap(nextBtn, normalizeLabel(nextBtn));
             } else if ((res.filledName || res.filledBirthDate || res.filledGender || res.filledPassword) && nextBtn) {
-              nextBtn.click();
-              res.clickedPrimaryAction = true;
+              res.clickedPrimaryAction = scheduleNativeTap(nextBtn, normalizeLabel(nextBtn));
             }
           }
           return JSON.stringify(res);
         }
 
-        // Handle intermediate Terms / Agreement / Save Info / Get Started steps without text inputs
+        // Handle "Choose how to receive code" (SMS vs WhatsApp) in 2 steps via trusted native tap
+        if ($clickPrimaryWhenReady) {
+          var smsResult = selectSmsChannelIfPrompted();
+          if (smsResult.prompted) {
+            res.foundAnyField = true;
+            res.pageStage = 'SMS_CHANNEL_STEP';
+            if (smsResult.tapped) {
+              res.clickedPrimaryAction = true;
+              return JSON.stringify(res);
+            } else if (smsResult.alreadySelected && nextBtn) {
+              res.clickedPrimaryAction = scheduleNativeTap(nextBtn, normalizeLabel(nextBtn));
+              return JSON.stringify(res);
+            }
+          }
+        }
+
+        // Handle intermediate Terms / Agreement / Save Info / Confirm Info steps without text inputs
         var bodyTextLower = String((document.body && document.body.innerText) || '').toLowerCase();
         var isTermsOrSaveStep =
           bodyTextLower.indexOf('agree to facebook') !== -1 ||
+          bodyTextLower.indexOf("agree to meta") !== -1 ||
           bodyTextLower.indexOf('terms and policies') !== -1 ||
           bodyTextLower.indexOf('privacy policy') !== -1 ||
           bodyTextLower.indexOf('finish signing up') !== -1 ||
+          bodyTextLower.indexOf('save your login info') !== -1 ||
+          bodyTextLower.indexOf('confirm your mobile') !== -1 ||
+          bodyTextLower.indexOf('confirm your account') !== -1 ||
           bodyTextLower.indexOf('শর্তাবলী') !== -1 ||
           bodyTextLower.indexOf('সম্মত হন') !== -1;
         if ($clickPrimaryWhenReady && isTermsOrSaveStep && !res.pageErrorText && nextBtn) {
-          nextBtn.click();
-          res.clickedPrimaryAction = true;
+          res.clickedPrimaryAction = scheduleNativeTap(nextBtn, normalizeLabel(nextBtn));
           res.foundAnyField = true;
           res.pageStage = 'REVIEW_STEP';
           return JSON.stringify(res);
         }
 
-        if (document.readyState !== 'complete') {
-          res.pageStage = 'LOADING';
-          return JSON.stringify(res);
-        }
-
-        if (clickCreateIfNeeded()) {
+        // Tap "Get started" / "Create new account" as soon as visible — don't stall waiting for readyState === 'complete'
+        if ($clickPrimaryWhenReady && clickCreateIfNeeded()) {
           res.clickedCreateAccount = true;
           res.clickedPrimaryAction = true;
           res.pageStage = 'LANDING';
+          return JSON.stringify(res);
+        }
+
+        if (document.readyState !== 'complete') {
+          res.pageStage = 'LOADING';
           return JSON.stringify(res);
         }
 
@@ -1330,6 +1977,10 @@ object XAccountAutomationBridge {
           res.pageStage = 'LOGIN_PAGE';
         } else if (res.hasPasswordField && !res.isLoginPage && !res.hasNameField && !res.hasPhoneField) {
           res.pageStage = 'PASSWORD_STEP';
+        } else if (res.hasBirthDateSelects && !res.isLoginPage && !res.hasNameField && !res.hasPhoneField && !res.hasPasswordField) {
+          res.pageStage = 'BIRTHDAY_STEP';
+        } else if (res.hasGenderField && !res.isLoginPage && !res.hasNameField && !res.hasPhoneField && !res.hasPasswordField) {
+          res.pageStage = 'GENDER_STEP';
         } else if (res.hasNameField || res.hasBirthDateSelects || res.hasGenderField || (res.hasPhoneField && !res.isLoginPage)) {
           res.pageStage = 'DETAILS_FORM';
         } else if (res.hasCreateAccountButton && !res.isLoginPage) {
@@ -1339,6 +1990,7 @@ object XAccountAutomationBridge {
         } else {
           res.pageStage = 'UNSUPPORTED';
         }
+        res.pageHeading = detectPageHeading();
         res.pageErrorText = detectErrorText();
         return JSON.stringify(res);
       })();

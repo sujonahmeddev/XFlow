@@ -498,4 +498,5 @@
     <string name="live_view_state_label">Page State: %1$s</string>
     <string name="live_view_url_label">URL: %1$s</string>
     <string name="live_view_login_warning">Login Page detected (not Signup). Tap Retry Navigation to open Facebook\'s Signup Page.</string>
+    <string name="live_view_auto_step">Run Step</string>
 </resources>

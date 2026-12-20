@@ -42,6 +42,8 @@ data class BulkAutomationState(
   val isLiveVerificationOpen: Boolean = false,
   val resendStatusMessage: String? = null,
   val lastCompletedClientName: String? = null,
+  val activePageStage: String = "",
+  val activePageHeading: String = "",
 ) {
   val isOtpInputActive: Boolean
     get() =
@@ -77,6 +79,8 @@ class BulkQueueController(
   private var isPollingActive = false
   private var hasVerifiedOtpForActiveItem = false
   private var pollAttemptCount = 0
+  private var lastPolledStage = ""
+  private var sameStageCount = 0
   private var pollJob: Job? = null
   private var cooldownJob: Job? = null
 
@@ -139,6 +143,8 @@ class BulkQueueController(
 
       cancelCooldownTimer()
       pollAttemptCount = 0
+      lastPolledStage = ""
+      sameStageCount = 0
       isPollingActive = true
       awaitingSignupPageLoad = true
       hasVerifiedOtpForActiveItem = false
@@ -205,8 +211,10 @@ class BulkQueueController(
     }
 
     val webView = webViewController.webView
-    if (webView != null && XAccountAutomationBridge.isOfficialSignupUrl(webView.url)) {
+    if (webView != null && XAccountAutomationBridge.isActiveSignupSessionUrl(webView.url)) {
       pollAttemptCount = 0
+      lastPolledStage = ""
+      sameStageCount = 0
       isPollingActive = true
       _state.update {
         it.copy(
@@ -387,6 +395,16 @@ class BulkQueueController(
     _state.update { it.copy(isLiveVerificationOpen = false) }
   }
 
+  fun continueFromLiveView(context: Context) {
+    val activeId = _state.value.activeQueueItemId
+    if (activeId == null) {
+      startOrNext(context)
+      return
+    }
+    if (_state.value.activeSendingOtp || isPollingActive) return
+    sendOtpForActiveClient(context, forceResend = false)
+  }
+
   fun onWebViewPageFinished(url: String) {
     if (!awaitingSignupPageLoad && !isPollingActive) return
     val activeId = _state.value.activeQueueItemId ?: return
@@ -512,6 +530,12 @@ class BulkQueueController(
 
   private fun handleAutofillResult(itemId: String, result: AutomationInspectionResult) {
     val repo = bulkRepository ?: return
+    _state.update {
+      it.copy(
+        activePageStage = result.pageStage.ifBlank { it.activePageStage },
+        activePageHeading = result.pageHeading.ifBlank { it.activePageHeading },
+      )
+    }
     when {
       !result.isAllowedHost -> {
         cancelPolling()
@@ -579,13 +603,74 @@ class BulkQueueController(
         }
       }
       result.clickedCreateAccount || result.clickedUseEmail || result.clickedUsePhone || result.clickedPrimaryAction -> {
-        if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
-          scheduleNextPoll(itemId, delayMs = STEP_TRANSITION_DELAY_MS)
+        val stageKey = "${result.pageStage}:${result.url.substringBefore('?')}"
+        if (stageKey == lastPolledStage) {
+          sameStageCount += 1
+        } else {
+          lastPolledStage = stageKey
+          sameStageCount = 1
+        }
+        val stepHint =
+          when {
+            result.clickedCreateAccount || result.pageStage == "LANDING" -> "Tapping Get started…"
+            result.clickedUsePhone || result.pageStage == "SWITCH_TO_PHONE" -> "Switching to mobile number…"
+            result.pageStage == "NAME_STEP" -> "Submitting full name…"
+            result.pageStage == "BIRTHDAY_STEP" -> "Submitting birth date…"
+            result.pageStage == "GENDER_STEP" -> if (result.tapLabel == "next" || result.tapLabel == "পরবর্তী") "Continuing after gender…" else "Selecting gender…"
+            result.pageStage == "PHONE_STEP" -> "Submitting phone number…"
+            result.pageStage == "PASSWORD_STEP" -> "Submitting password…"
+            result.pageStage == "SMS_CHANNEL_STEP" -> if (result.tapLabel == "sms") "Selecting SMS verification…" else "Requesting SMS code…"
+            result.pageStage == "REVIEW_STEP" -> "Confirming terms & continuing…"
+            result.filledPhone -> "Submitting phone number…"
+            result.filledPassword -> "Submitting password…"
+            result.filledGender -> "Selecting gender…"
+            result.filledBirthDate -> "Submitting birth date…"
+            result.filledName -> "Submitting full name…"
+            else -> "Advancing Facebook signup step…"
+          }
+        if (sameStageCount >= MAX_SAME_STAGE_STUCK) {
+          cancelPolling()
+          failItem(
+            itemId,
+            "Stuck on Facebook's '${result.pageStage}' screen. Open Live View, tap the button once to continue, then tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
+          )
+        } else if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          _state.update { it.copy(statusMessage = stepHint) }
+          val nextDelay = if (result.clickedCreateAccount) LANDING_TRANSITION_DELAY_MS else STEP_TRANSITION_DELAY_MS
+          scheduleNextPoll(itemId, delayMs = nextDelay)
         } else {
           cancelPolling()
           failItem(
             itemId,
             "Facebook did not confirm the OTP screen yet. Check Live View and tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
+          )
+        }
+      }
+      result.pageStage == "BIRTHDAY_STEP" && !result.filledBirthDate -> {
+        val stageKey = "${result.pageStage}:NO_FILL:${result.url.substringBefore('?')}"
+        if (stageKey == lastPolledStage) {
+          sameStageCount += 1
+        } else {
+          lastPolledStage = stageKey
+          sameStageCount = 1
+        }
+        if (sameStageCount >= MAX_MANUAL_STEP_POLLS) {
+          cancelPolling()
+          failItem(
+            itemId,
+            "Birthday picker could not be filled automatically. Open Live View, select your birthday and tap Next, then tap Retry OTP.",
+            BulkOtpStatus.REQUEST_FAILED,
+          )
+        } else if (pollAttemptCount < MAX_POLL_ATTEMPTS) {
+          _state.update { it.copy(statusMessage = "Filling birthday field…") }
+          scheduleNextPoll(itemId, delayMs = STEP_TRANSITION_DELAY_MS)
+        } else {
+          cancelPolling()
+          failItem(
+            itemId,
+            "Could not complete birthday step automatically. Open Live View and tap Retry OTP.",
             BulkOtpStatus.REQUEST_FAILED,
           )
         }
@@ -989,10 +1074,13 @@ class BulkQueueController(
   }
 
   companion object {
-    private const val MAX_POLL_ATTEMPTS = 18
-    private const val POLL_INTERVAL_MS = 650L
-    private const val STEP_TRANSITION_DELAY_MS = 900L
-    private const val LOAD_TIMEOUT_MS = 18_000L
+    private const val MAX_POLL_ATTEMPTS = 45
+    private const val MAX_SAME_STAGE_STUCK = 8
+    private const val MAX_MANUAL_STEP_POLLS = 5
+    private const val POLL_INTERVAL_MS = 850L
+    private const val STEP_TRANSITION_DELAY_MS = 1_150L
+    private const val LANDING_TRANSITION_DELAY_MS = 1_650L
+    private const val LOAD_TIMEOUT_MS = 20_000L
     private const val RESEND_COOLDOWN_SECONDS = 30
   }
 }

@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xflow.app.R
+import com.xflow.app.data.AutomationInputValidator
 import com.xflow.app.data.ImportPreviewRow
 import com.xflow.app.data.ImportRowStatus
 import com.xflow.app.data.PasswordDraftItem
@@ -361,17 +362,37 @@ fun ImportPreviewScreen(
                 colors = CheckboxDefaults.colors(checkedColor = AccentBlue, uncheckedColor = SecondaryTextGray),
               )
               Column(modifier = Modifier.weight(1f)) {
+                val parsedPhone =
+                  if (row.rawEmail.isNotBlank()) {
+                    AutomationInputValidator.parsePhoneNumber(row.rawEmail)
+                  } else {
+                    null
+                  }
                 Text(
-                  text = row.rawEmail.ifBlank { "(empty)" },
+                  text =
+                    when {
+                      row.rawEmail.isBlank() -> "(empty)"
+                      parsedPhone != null && parsedPhone.isValid && parsedPhone.e164 != row.rawEmail ->
+                        "${row.rawEmail} → ${parsedPhone.e164}"
+                      else -> row.rawEmail
+                    },
                   style = MaterialTheme.typography.bodyMedium,
                   color = PrimaryTextWhite,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
+                val countrySuffix =
+                  if (parsedPhone != null && parsedPhone.isValid && parsedPhone.countryName.isNotBlank()) {
+                    " • ${parsedPhone.flagEmoji} ${parsedPhone.countryName} (+${parsedPhone.callingCode})"
+                  } else {
+                    ""
+                  }
                 Text(
-                  text = "Row ${row.rowNumber} • $statusText",
+                  text = "Row ${row.rowNumber} • $statusText$countrySuffix",
                   style = MaterialTheme.typography.labelSmall,
                   color = statusColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
               IconButton(

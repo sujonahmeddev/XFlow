@@ -159,17 +159,20 @@ object AutomationInputValidator {
     return trimmed.isNotEmpty() && strictEmailRegex.matches(trimmed)
   }
 
-  fun normalizePhoneNumber(raw: String): String {
-    val trimmed = raw.trim()
-    val hasPlus = trimmed.startsWith("+")
-    val digits = trimmed.filter { it.isDigit() }
-    return if (digits.isEmpty()) "" else if (hasPlus) "+$digits" else digits
-  }
+  fun parsePhoneNumber(
+    raw: String,
+    defaultRegionIso: String = InternationalPhoneNormalizer.defaultLocaleRegion(),
+  ): ParsedPhoneNumber = InternationalPhoneNormalizer.parse(raw, defaultRegionIso)
 
-  fun isValidPhoneNumber(raw: String): Boolean {
-    val normalized = normalizePhoneNumber(raw)
-    return normalized.isNotEmpty() && phoneRegex.matches(normalized)
-  }
+  fun normalizePhoneNumber(
+    raw: String,
+    defaultRegionIso: String = InternationalPhoneNormalizer.defaultLocaleRegion(),
+  ): String = InternationalPhoneNormalizer.toE164(raw, defaultRegionIso)
+
+  fun isValidPhoneNumber(
+    raw: String,
+    defaultRegionIso: String = InternationalPhoneNormalizer.defaultLocaleRegion(),
+  ): Boolean = InternationalPhoneNormalizer.isValid(raw, defaultRegionIso)
 
   fun isValidOtp(raw: String): Boolean {
     val cleaned = raw.trim()

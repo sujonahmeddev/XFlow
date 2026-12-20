@@ -39,12 +39,16 @@ class BulkClientRepository(
       if (drafts.isEmpty()) return@withContext 0
       val batchId = UUID.randomUUID().toString()
       val existingNumbers = queueDao.getMaxClientNumber()
-      val existingEmails = queueDao.getAllOnce().map { it.emailNormalized }.toSet()
+      val existingEmails =
+        queueDao.getAllOnce()
+          .map { AutomationInputValidator.normalizePhoneNumber(it.emailNormalized).ifBlank { it.emailNormalized } }
+          .toSet()
       val now = System.currentTimeMillis()
       var offset = 1
       val entities =
         drafts.mapNotNull { draft ->
-          val normalizedEmail = draft.email.trim().lowercase(Locale.US)
+          val normalizedPhone = AutomationInputValidator.normalizePhoneNumber(draft.email)
+          val normalizedEmail = normalizedPhone.ifBlank { draft.email.trim().lowercase(Locale.US) }
           if (normalizedEmail.isEmpty() || normalizedEmail in existingEmails) {
             return@mapNotNull null
           }
@@ -58,7 +62,7 @@ class BulkClientRepository(
             id = draft.id,
             clientNumber = number,
             batchId = batchId,
-            email = draft.email.trim(),
+            email = normalizedPhone.ifBlank { draft.email.trim() },
             emailNormalized = normalizedEmail,
             displayName = draft.profileDraft.displayName.trim(),
             username = draft.profileDraft.normalizedUsername,

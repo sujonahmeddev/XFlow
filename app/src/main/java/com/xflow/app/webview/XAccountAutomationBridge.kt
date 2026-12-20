@@ -93,6 +93,7 @@ object XAccountAutomationBridge {
       path.startsWith("/wbloks") ||
       path.startsWith("/account") ||
       path.startsWith("/create") ||
+      path.startsWith("/ig/") ||
       path.startsWith("/confirmemail") ||
       path.startsWith("/confirmphone")
     ) {
@@ -844,6 +845,15 @@ object XAccountAutomationBridge {
         if (!isVisible(polite[j])) continue;
         var pt = String(polite[j].innerText || '').replace(/\s+/g, ' ').trim();
         if (pt.length > 3 && pt.length < 200 && errRe.test(pt)) return pt;
+      }
+      // Meta Bloks sometimes renders inline phone/form errors in plain visible text nodes without role="alert"
+      var bodyLines = String((document.body && document.body.innerText) || '').split(/\n+/);
+      var inlineErrRe = /(enter a valid mobile number|enter a valid phone number|please enter a valid mobile|please enter a valid phone|invalid mobile number|invalid phone number|this number isn't valid|isn't a valid mobile|already associated with an account|can't use this mobile number|try entering another number|you tried too many times|something went wrong|বৈধ মোবাইল নম্বর|সঠিক মোবাইল নম্বর|অবৈধ নম্বর)/i;
+      for (var k = 0; k < bodyLines.length; k++) {
+        var line = String(bodyLines[k] || '').replace(/\s+/g, ' ').trim();
+        if (line.length > 5 && line.length < 180 && inlineErrRe.test(line)) {
+          return line;
+        }
       }
       return '';
     }
@@ -1683,7 +1693,30 @@ object XAccountAutomationBridge {
         }
         if (visiblePhone && $qEmail.length > 0) {
           var curPhone = String(visiblePhone.value || '').trim();
-          res.filledPhone = curPhone === $qEmail ? true : setNativeValue(visiblePhone, $qEmail);
+          var curPhoneCompact = curPhone.replace(/[\s\-()]/g, '');
+          var targetCompact = $qEmail.replace(/[\s\-()]/g, '');
+          var targetDigits = targetCompact.replace(/\D/g, '');
+          if (curPhoneCompact === targetCompact) {
+            res.filledPhone = true;
+          } else {
+            setNativeValue(visiblePhone, $qEmail);
+            var afterPhoneDigits = String(visiblePhone.value || '').replace(/\D/g, '');
+            if (afterPhoneDigits !== targetDigits) {
+              try {
+                visiblePhone.focus();
+                if (typeof visiblePhone.select === 'function') visiblePhone.select();
+                if (document.execCommand) {
+                  document.execCommand('selectAll', false, null);
+                  document.execCommand('insertText', false, $qEmail);
+                }
+              } catch (e) {}
+              visiblePhone.dispatchEvent(new Event('input', { bubbles: true }));
+              visiblePhone.dispatchEvent(new Event('change', { bubbles: true }));
+              try { visiblePhone.blur(); } catch (e) {}
+              afterPhoneDigits = String(visiblePhone.value || '').replace(/\D/g, '');
+            }
+            res.filledPhone = afterPhoneDigits.length >= 7 && (afterPhoneDigits === targetDigits || afterPhoneDigits.slice(-8) === targetDigits.slice(-8));
+          }
           res.filledEmail = res.filledPhone;
           res.foundAnyField = true;
         }

@@ -1206,7 +1206,7 @@ class AccountCreationController(
           )
         }
       }
-      result.hasPasswordField -> {
+      result.hasPasswordField && _state.value.hasVerifiedOtpInFlow -> {
         cancelPolling()
         _state.update {
           it.copy(

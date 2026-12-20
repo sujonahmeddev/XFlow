@@ -150,13 +150,15 @@ class BulkQueueController(
       hasVerifiedOtpForActiveItem = false
 
       // Reset OTP buffer strictly when activating a client so OTPs never leak across clients
+      val normalizedActivePhone =
+        AutomationInputValidator.normalizePhoneNumber(item.email).ifBlank { item.email }
       _state.update {
         it.copy(
           isQueueRunning = true,
           isPaused = false,
           activeQueueItemId = item.id,
           activeClientNumber = item.clientNumber,
-          activeEmail = item.email,
+          activeEmail = normalizedActivePhone,
           activeOtpStatus = BulkOtpStatus.SENDING_OTP,
           activeSendingOtp = true,
           activeResendCooldownSeconds = 0,
@@ -166,7 +168,7 @@ class BulkQueueController(
           lastError = null,
           isBusy = true,
           isCaptchaChallengeActive = false,
-          statusMessage = "Sending OTP request via Facebook signup for Client #${item.clientNumber} (${item.email})…",
+          statusMessage = "Sending OTP request via Facebook signup for Client #${item.clientNumber} ($normalizedActivePhone)…",
         )
       }
 
@@ -505,10 +507,15 @@ class BulkQueueController(
           birthMonth = item.birthMonth,
           birthDay = item.birthDay,
         )
+      val normalizedPhone =
+        AutomationInputValidator.normalizePhoneNumber(item.email).ifBlank { item.email }
+      if (_state.value.activeEmail != normalizedPhone) {
+        _state.update { it.copy(activeEmail = normalizedPhone) }
+      }
       XAccountAutomationBridge.runOtpSendRequest(
         webView = webView,
         profile = profileDraft,
-        email = item.email,
+        email = normalizedPhone,
         defaultPassword = decryptedPassword,
         clickPrimaryWhenReady = true,
       ) { result ->

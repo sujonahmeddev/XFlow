@@ -270,14 +270,17 @@ fun AutoAccountCreateScreen(
               label = { Text(stringResource(R.string.auto_create_email_label)) },
               placeholder = { Text(stringResource(R.string.auto_create_email_placeholder)) },
               supportingText = {
+                val parsedPhone = AutomationInputValidator.parsePhoneNumber(state.email)
+                val helperText =
+                  when {
+                    !parsedPhone.isValid -> stringResource(R.string.otp_send_helper_invalid_email)
+                    parsedPhone.countryName.isNotBlank() ->
+                      "${parsedPhone.flagEmoji} ${parsedPhone.countryName} (+${parsedPhone.callingCode}) → ${parsedPhone.e164}"
+                    else -> "${parsedPhone.e164} • ${stringResource(R.string.auto_create_email_helper)}"
+                  }
                 Text(
-                  text =
-                    if (!AutomationInputValidator.isValidPhoneNumber(state.email)) {
-                      stringResource(R.string.otp_send_helper_invalid_email)
-                    } else {
-                      stringResource(R.string.auto_create_email_helper)
-                    },
-                  color = SecondaryTextGray,
+                  text = helperText,
+                  color = if (parsedPhone.isValid && parsedPhone.countryName.isNotBlank()) AccentBlue else SecondaryTextGray,
                 )
               },
               isError = state.emailError,

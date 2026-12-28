@@ -453,11 +453,21 @@ class AccountCreationController(
     } else {
       awaitingSignupPageLoad = true
       scheduleLoadTimeout()
-      webViewController.loadUrl(
-        XAccountAutomationBridge.X_SIGNUP_URL,
-        force = true,
-        twoFactorContext = false,
-      )
+      scope.launch {
+        val proxyConfig = com.fbflow.app.data.ClientProxyStore(context).loadConfig()
+        if (proxyConfig.isUsable) {
+          com.fbflow.app.webview.XWebViewProxyController.applyProxyForClient(
+            config = proxyConfig,
+            clientKey = "single_${trimmedEmail.filter { it.isDigit() }.takeLast(8).ifBlank { "default" }}",
+            phoneNumber = trimmedEmail,
+          )
+        }
+        webViewController.loadUrl(
+          XAccountAutomationBridge.X_SIGNUP_URL,
+          force = true,
+          twoFactorContext = false,
+        )
+      }
     }
   }
 

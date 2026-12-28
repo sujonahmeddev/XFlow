@@ -743,7 +743,7 @@ private fun IvasFetchNumbersButton(
           Spacer(modifier = Modifier.height(6.dp))
           Button(
             onClick = {
-              val formatted = fetchedNumbers.joinToString("\n") { "+${it.digitsOnlyNumber}" }
+              val formatted = fetchedNumbers.joinToString("\n") { "+${it.number.filter { ch -> ch.isDigit() }}" }
               onAddNumbers(formatted)
             },
             colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),

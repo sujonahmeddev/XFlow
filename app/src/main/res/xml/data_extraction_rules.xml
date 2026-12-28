@@ -7,6 +7,11 @@
     <cloud-backup>
         <exclude domain="file" path="xflow_default_password.enc" />
         <exclude domain="file" path="xflow_default_password.enc.lock" />
+        <exclude domain="file" path="xflow_clients_store.json" />
+        <exclude domain="file" path="datastore/xflow_totp_preferences.preferences_pb" />
+        <exclude domain="file" path="datastore/xflow_ivas_sms_config.preferences_pb" />
+        <exclude domain="file" path="datastore/xflow_preferences.preferences_pb" />
+        <exclude domain="file" path="datastore/fbflow_proxy_config.preferences_pb" />
         <exclude domain="database" path="xflow_bulk.db" />
         <exclude domain="database" path="xflow_bulk.db-wal" />
         <exclude domain="database" path="xflow_bulk.db-shm" />
@@ -14,6 +19,11 @@
     <device-transfer>
         <exclude domain="file" path="xflow_default_password.enc" />
         <exclude domain="file" path="xflow_default_password.enc.lock" />
+        <exclude domain="file" path="xflow_clients_store.json" />
+        <exclude domain="file" path="datastore/xflow_totp_preferences.preferences_pb" />
+        <exclude domain="file" path="datastore/xflow_ivas_sms_config.preferences_pb" />
+        <exclude domain="file" path="datastore/xflow_preferences.preferences_pb" />
+        <exclude domain="file" path="datastore/fbflow_proxy_config.preferences_pb" />
         <exclude domain="database" path="xflow_bulk.db" />
         <exclude domain="database" path="xflow_bulk.db-wal" />
         <exclude domain="database" path="xflow_bulk.db-shm" />

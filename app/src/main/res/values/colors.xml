@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="xflow_background">#FF000000</color>
-    <color name="xflow_header_background">#FF080B10</color>
-    <color name="xflow_surface">#FF151B25</color>
-    <color name="xflow_secondary_surface">#FF202A38</color>
-    <color name="xflow_accent_blue">#FF1877F2</color>
-    <color name="xflow_text_primary">#FFFFFFFF</color>
-    <color name="xflow_text_secondary">#FFAAB2BE</color>
-    <color name="xflow_success">#FF16A34A</color>
+    <color name="fbflow_background">#FFF0F2F5</color>
+    <color name="fbflow_header_background">#FFFFFFFF</color>
+    <color name="fbflow_surface">#FFFFFFFF</color>
+    <color name="fbflow_secondary_surface">#FFE4E6EB</color>
+    <color name="fbflow_accent_blue">#FF1877F2</color>
+    <color name="fbflow_text_primary">#FF050505</color>
+    <color name="fbflow_text_secondary">#FF65676B</color>
+    <color name="fbflow_success">#FF16A34A</color>
 </resources>

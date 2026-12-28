@@ -1,4 +1,4 @@
-name: Build XFlow Debug APK
+name: Build FBFlow Debug APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
 
 jobs:
   build-apk:
-    name: Assemble Debug APK
+    name: Test & Assemble Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,12 +38,17 @@ jobs:
             fi
           fi
 
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest
+
       - name: Build Debug APK
+        env:
+          IVAS_API_KEY: ${{ secrets.IVAS_API_KEY }}
         run: ./gradlew assembleDebug
 
-      - name: Upload XFlow APK Artifact
+      - name: Upload FBFlow APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: XFlow-APK
+          name: FBFlow-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

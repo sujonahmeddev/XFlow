@@ -702,7 +702,7 @@ private fun createConfiguredWebView(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT,
       )
-    setBackgroundColor(AndroidColor.BLACK)
+    setBackgroundColor(AndroidColor.WHITE)
     isFocusable = true
     isFocusableInTouchMode = true
 

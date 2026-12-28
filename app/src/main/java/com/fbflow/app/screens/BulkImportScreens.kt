@@ -214,7 +214,7 @@ fun BulkImportScreen(
           Text(stringResource(R.string.bulk_import_pick_button), style = MaterialTheme.typography.titleSmall, color = PrimaryTextWhite)
         }
 
-        IvasFetchNumbersButton()
+        IvasFetchNumbersButton(onAddNumbers = onPasteSubmitted)
 
         Surface(
           color = SurfaceDark,
@@ -673,7 +673,9 @@ internal fun SummaryBadge(
 }
 
 @Composable
-private fun IvasFetchNumbersButton() {
+private fun IvasFetchNumbersButton(
+  onAddNumbers: (String) -> Unit,
+) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val scope = androidx.compose.runtime.rememberCoroutineScope()
   val ivasManager = androidx.compose.runtime.remember(context) { com.fbflow.app.sms.IvasSmsManager.create(context) }
@@ -736,6 +738,22 @@ private fun IvasFetchNumbersButton() {
               text = "${item.number} (${item.rangeName})",
               style = MaterialTheme.typography.bodySmall,
               color = PrimaryTextWhite,
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Button(
+            onClick = {
+              val formatted = fetchedNumbers.joinToString("\n") { "+${it.digitsOnlyNumber}" }
+              onAddNumbers(formatted)
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp).testTag("bulk_import_ivas_add_button"),
+          ) {
+            Text(
+              text = "Add All ${fetchedNumbers.size} Numbers to Queue",
+              style = MaterialTheme.typography.titleSmall,
+              color = androidx.compose.ui.graphics.Color.White,
             )
           }
         }

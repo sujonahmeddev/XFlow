@@ -1100,6 +1100,8 @@ object XAccountAutomationBridge {
       return bodyText.indexOf('how do you want to receive') !== -1 ||
         bodyText.indexOf('choose how to get') !== -1 ||
         bodyText.indexOf('choose a way to confirm') !== -1 ||
+        bodyText.indexOf('send code via sms') !== -1 ||
+        bodyText.indexOf('get code via sms') !== -1 ||
         (bodyText.indexOf('via sms') !== -1 && bodyText.indexOf('whatsapp') !== -1);
     }
 
@@ -1127,7 +1129,13 @@ object XAccountAutomationBridge {
         var el = nodes[i];
         if (!isVisible(el) || (el.children && el.children.length > 3)) continue;
         var txt = normalizeLabel(el);
-        if (txt === 'sms' || txt === 'send code via sms' || txt === 'get code via sms' || txt.indexOf('text message') !== -1) {
+        if (
+          txt === 'sms' ||
+          txt.indexOf('send code via sms') !== -1 ||
+          txt.indexOf('get code via sms') !== -1 ||
+          txt.indexOf('via sms') !== -1 ||
+          txt.indexOf('text message') !== -1
+        ) {
           window.__fbflowSmsPickedKey = smsKey;
           return { prompted: true, tapped: scheduleNativeTap(el, 'sms'), alreadySelected: false };
         }
@@ -1907,15 +1915,17 @@ object XAccountAutomationBridge {
 
         // Handle intermediate Terms / Agreement / Confirm Info steps without text inputs
         var isTermsOrSaveStep =
-          bodyTextLower.indexOf('agree to facebook') !== -1 ||
-          bodyTextLower.indexOf("agree to meta") !== -1 ||
-          bodyTextLower.indexOf('terms and policies') !== -1 ||
-          bodyTextLower.indexOf('privacy policy') !== -1 ||
-          bodyTextLower.indexOf('finish signing up') !== -1 ||
-          bodyTextLower.indexOf('confirm your mobile') !== -1 ||
-          bodyTextLower.indexOf('confirm your account') !== -1 ||
-          bodyTextLower.indexOf('শর্তাবলী') !== -1 ||
-          bodyTextLower.indexOf('সম্মত হন') !== -1;
+          !isSmsChannelPageContext() && (
+            bodyTextLower.indexOf('agree to facebook') !== -1 ||
+            bodyTextLower.indexOf("agree to meta") !== -1 ||
+            bodyTextLower.indexOf('terms and policies') !== -1 ||
+            bodyTextLower.indexOf('privacy policy') !== -1 ||
+            bodyTextLower.indexOf('finish signing up') !== -1 ||
+            bodyTextLower.indexOf('confirm your mobile') !== -1 ||
+            bodyTextLower.indexOf('confirm your account') !== -1 ||
+            bodyTextLower.indexOf('শর্তাবলী') !== -1 ||
+            bodyTextLower.indexOf('সম্মত হন') !== -1
+          );
         if ($clickPrimaryWhenReady && isTermsOrSaveStep && !res.pageErrorText && nextBtn) {
           res.clickedPrimaryAction = scheduleNativeTap(nextBtn, normalizeLabel(nextBtn));
           res.foundAnyField = true;

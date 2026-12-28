@@ -43,9 +43,22 @@ data class BulkQueueItemEntity(
   val twoFactorSetupStatus: String,
   val linkedClientId: String? = null,
   val lastError: String = "",
+  val failReason: String = "",
+  val encryptedPhoneBlob: String = "",
   val retryCount: Int = 0,
+  val nextRetryAtMillis: Long = 0L,
+  val lastStepTimestamp: Long = 0L,
   val createdAtMillis: Long = System.currentTimeMillis(),
   val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "bulk_run_logs")
+data class BulkRunLogEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+  val timestampMillis: Long = System.currentTimeMillis(),
+  val clientNumber: Int = 0,
+  val level: String = "INFO",
+  val message: String,
 )
 
 @Entity(
@@ -104,11 +117,29 @@ interface BulkQueueDao {
   @Query("DELETE FROM bulk_queue_items WHERE queueStatus = 'COMPLETED' OR queueStatus = 'CANCELLED'")
   suspend fun clearFinished()
 
+  @Query("DELETE FROM bulk_queue_items")
+  suspend fun clearAll()
+
   @Query("UPDATE bulk_queue_items SET queueStatus = 'PAUSED', updatedAtMillis = :now WHERE queueStatus = 'READY' OR queueStatus = 'PROCESSING'")
   suspend fun pauseActiveItems(now: Long)
 
   @Query("UPDATE bulk_queue_items SET queueStatus = 'READY', updatedAtMillis = :now WHERE queueStatus = 'PAUSED'")
   suspend fun resumePausedItems(now: Long)
+
+  @Query("UPDATE bulk_queue_items SET queueStatus = 'PAUSED', updatedAtMillis = :now WHERE queueStatus = 'PROCESSING' OR queueStatus = 'VERIFYING'")
+  suspend fun recoverInterruptedItems(now: Long)
+}
+
+@Dao
+interface BulkRunLogDao {
+  @Query("SELECT * FROM bulk_run_logs ORDER BY timestampMillis DESC, id DESC LIMIT 150")
+  fun observeRecent(): Flow<List<BulkRunLogEntity>>
+
+  @Insert
+  suspend fun insert(entry: BulkRunLogEntity)
+
+  @Query("DELETE FROM bulk_run_logs")
+  suspend fun clearAll()
 }
 
 @Dao
@@ -130,14 +161,16 @@ interface ClientMetaDao {
 }
 
 @Database(
-  entities = [BulkQueueItemEntity::class, ClientMetaEntity::class],
-  version = 2,
+  entities = [BulkQueueItemEntity::class, ClientMetaEntity::class, BulkRunLogEntity::class],
+  version = 3,
   exportSchema = false,
 )
 abstract class XFlowBulkDatabase : RoomDatabase() {
   abstract fun bulkQueueDao(): BulkQueueDao
 
   abstract fun clientMetaDao(): ClientMetaDao
+
+  abstract fun bulkRunLogDao(): BulkRunLogDao
 
   companion object {
     const val DB_NAME = "xflow_bulk.db"
@@ -147,6 +180,27 @@ abstract class XFlowBulkDatabase : RoomDatabase() {
         override fun migrate(db: SupportSQLiteDatabase) {
           db.execSQL("ALTER TABLE client_account_meta ADD COLUMN uid TEXT NOT NULL DEFAULT ''")
           db.execSQL("ALTER TABLE client_account_meta ADD COLUMN encryptedCookieBlob TEXT NOT NULL DEFAULT ''")
+        }
+      }
+
+    val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE bulk_queue_items ADD COLUMN failReason TEXT NOT NULL DEFAULT ''")
+          db.execSQL("ALTER TABLE bulk_queue_items ADD COLUMN encryptedPhoneBlob TEXT NOT NULL DEFAULT ''")
+          db.execSQL("ALTER TABLE bulk_queue_items ADD COLUMN nextRetryAtMillis INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE bulk_queue_items ADD COLUMN lastStepTimestamp INTEGER NOT NULL DEFAULT 0")
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bulk_run_logs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              timestampMillis INTEGER NOT NULL,
+              clientNumber INTEGER NOT NULL,
+              level TEXT NOT NULL,
+              message TEXT NOT NULL
+            )
+            """.trimIndent(),
+          )
         }
       }
 
@@ -161,7 +215,7 @@ abstract class XFlowBulkDatabase : RoomDatabase() {
                 XFlowBulkDatabase::class.java,
                 DB_NAME,
               )
-              .addMigrations(MIGRATION_1_2)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
               .enableMultiInstanceInvalidation()
               .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
               .build()

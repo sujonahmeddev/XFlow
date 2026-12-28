@@ -307,6 +307,7 @@ private fun QueueItemCard(
       BulkQueueStatus.VERIFYING -> AccentBlue
       BulkQueueStatus.COMPLETED -> SuccessGreen
       BulkQueueStatus.FAILED -> ErrorRed
+      BulkQueueStatus.NO_SMS -> QueueAmber
       BulkQueueStatus.PAUSED -> SecondaryTextGray
       BulkQueueStatus.CANCELLED -> SecondaryTextGray
     }

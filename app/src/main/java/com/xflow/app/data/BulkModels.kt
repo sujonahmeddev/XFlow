@@ -7,6 +7,7 @@ enum class BulkQueueStatus(val label: String) {
   WAITING_OTP("Waiting for OTP"),
   VERIFYING("Verifying"),
   COMPLETED("Completed"),
+  NO_SMS("No SMS"),
   FAILED("Failed"),
   PAUSED("Paused"),
   CANCELLED("Cancelled"),
@@ -55,6 +56,11 @@ enum class BulkSheetFormat(
     mimeType = "text/csv",
     displayName = "CSV (.csv)",
   ),
+  TXT(
+    extension = "txt",
+    mimeType = "text/plain",
+    displayName = "Text (.txt)",
+  ),
 }
 
 enum class ImportRowStatus {
@@ -102,6 +108,7 @@ data class BulkDashboardStats(
   val waitingOtp: Int = 0,
   val pending: Int = 0,
   val failed: Int = 0,
+  val noSms: Int = 0,
   val paused: Int = 0,
   val cancelled: Int = 0,
   val currentClientNumber: Int? = null,
@@ -182,6 +189,8 @@ data class BulkQueueItemUi(
   val retryCount: Int,
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
+  val failReason: String = "",
+  val lastStepTimestamp: Long = 0L,
 ) {
   val setupSummaryLabel: String
     get() =
@@ -218,3 +227,11 @@ enum class BulkOverlayRoute {
   TWO_FA_SETUP,
   EXPORT_PREVIEW,
 }
+
+data class BulkRunLogUi(
+  val id: Long,
+  val timestampMillis: Long,
+  val clientNumber: Int,
+  val level: String,
+  val message: String,
+)

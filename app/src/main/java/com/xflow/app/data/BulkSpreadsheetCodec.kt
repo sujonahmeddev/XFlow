@@ -38,6 +38,8 @@ object BulkSpreadsheetCodec {
         lowerMime == "text/csv" ||
         lowerMime == "text/comma-separated-values" ||
         lowerMime == "application/csv" -> BulkSheetFormat.CSV
+      lowerName.endsWith(".txt") ||
+        lowerMime == "text/plain" -> BulkSheetFormat.TXT
       else -> null
     }
   }
@@ -58,16 +60,67 @@ object BulkSpreadsheetCodec {
         when (format) {
           BulkSheetFormat.CSV -> parseCsvColumnA(bytes)
           BulkSheetFormat.XLSX -> parseXlsxColumnA(bytes)
+          BulkSheetFormat.TXT ->
+            String(bytes, Charsets.UTF_8)
+              .removePrefix("\uFEFF")
+              .lineSequence()
+              .mapIndexedNotNull { idx, line ->
+                val clean = line.trim()
+                if (clean.isEmpty() || clean.startsWith("#")) null else (idx + 1) to clean
+              }
+              .take(MAX_IMPORT_ROWS)
+              .toList()
         }
       if (rawCells.isEmpty()) {
-        return ImportParseResult.Error("No phone number rows were found in Column A of this sheet.")
+        return ImportParseResult.Error("No phone number rows were found in this file.")
       }
       classifyRows(fileName = fileName, format = format, rawCells = rawCells, existingEmails = existingEmails)
     } catch (e: InvalidSheetException) {
-      ImportParseResult.Error(e.message ?: "Invalid sheet format.")
+      ImportParseResult.Error(e.message ?: "Invalid file format.")
     } catch (_: Exception) {
-      ImportParseResult.Error("Could not read this sheet. Make sure it is a valid .xlsx or .csv file.")
+      ImportParseResult.Error("Could not read this file. Make sure it is a valid .xlsx, .csv, or .txt file.")
     }
+  }
+
+  /**
+   * Writes bulk runner results using the required schema:
+   * number,status,attempts,timestamp,fail_reason
+   * (Distinct from Client Manager's UID / Password / Full Cookie export.)
+   */
+  fun writeBulkResultsCsv(
+    outputStream: OutputStream,
+    items: List<BulkQueueItemUi>,
+  ) {
+    val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+      timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }
+    val sb = StringBuilder()
+    sb.append("number,status,attempts,timestamp,fail_reason\r\n")
+    for (item in items) {
+      val tsMs = if (item.lastStepTimestamp > 0L) item.lastStepTimestamp else item.updatedAtMillis
+      val ts = isoFmt.format(Date(tsMs))
+      val reason = item.failReason.ifBlank { item.lastError }
+      val status = item.queueStatus.name.lowercase(Locale.US)
+      val attempts = item.retryCount.coerceAtLeast(if (item.queueStatus == BulkQueueStatus.READY) 0 else 1)
+      sb.append(csvEscapeSafe(item.email)).append(',')
+      sb.append(csvEscapeSafe(status)).append(',')
+      sb.append(attempts).append(',')
+      sb.append(csvEscapeSafe(ts)).append(',')
+      sb.append(csvEscapeSafe(reason)).append("\r\n")
+    }
+    outputStream.write(sb.toString().toByteArray(Charsets.UTF_8))
+    outputStream.flush()
+  }
+
+  private fun csvEscapeSafe(value: String): String {
+    val cleaned = value.replace("\r", " ").replace("\n", " ")
+    val neutralized =
+      if (cleaned.isNotEmpty() && cleaned[0] in charArrayOf('=', '+', '-', '@')) {
+        "'$cleaned"
+      } else {
+        cleaned
+      }
+    return "\"" + neutralized.replace("\"", "\"\"") + "\""
   }
 
   internal fun classifyRows(
@@ -491,6 +544,7 @@ object BulkSpreadsheetCodec {
     when (format) {
       BulkSheetFormat.CSV -> writeCsvExport(outputStream, rows)
       BulkSheetFormat.XLSX -> writeXlsxExport(outputStream, rows)
+      BulkSheetFormat.TXT -> writeCsvExport(outputStream, rows)
     }
   }
 

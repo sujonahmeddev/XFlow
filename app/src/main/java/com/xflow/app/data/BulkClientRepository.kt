@@ -488,6 +488,7 @@ class BulkClientRepository(
       var failed = 0
       var paused = 0
       var cancelled = 0
+      var noSms = 0
       var currentItem: BulkQueueItemUi? = null
 
       items.forEach { item ->
@@ -505,6 +506,7 @@ class BulkClientRepository(
           }
           BulkQueueStatus.READY -> pending++
           BulkQueueStatus.FAILED -> failed++
+          BulkQueueStatus.NO_SMS -> noSms++
           BulkQueueStatus.PAUSED -> paused++
           BulkQueueStatus.CANCELLED -> cancelled++
         }
@@ -518,6 +520,7 @@ class BulkClientRepository(
         failed = failed,
         paused = paused,
         cancelled = cancelled,
+        noSms = noSms,
         currentClientNumber = currentItem?.clientNumber,
         currentClientEmail = currentItem?.email,
       )

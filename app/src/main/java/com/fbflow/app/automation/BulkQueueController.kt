@@ -173,6 +173,15 @@ class BulkQueueController(
       }
 
       scheduleLoadTimeout(item.id)
+      // Apply per-client sticky proxy (auto-country from phone number) if configured in Settings.
+      val proxyConfig = com.fbflow.app.data.ClientProxyStore(context).loadConfig()
+      if (proxyConfig.isUsable) {
+        com.fbflow.app.webview.XWebViewProxyController.applyProxyForClient(
+          config = proxyConfig,
+          clientKey = "bulk_${item.clientNumber}",
+          phoneNumber = normalizedActivePhone,
+        )
+      }
       // Always clear previous client's cookies before starting the next bulk signup
       // so sessions/UIDs never leak across bulk queue clients.
       webViewController.clearSessionCookies {

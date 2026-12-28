@@ -71,12 +71,12 @@ class IvasSmsApiClient(
   suspend fun fetchAssignedNumbers(
     apiKey: String,
     rangeName: String? = null,
-    perPage: Int = 100,
+    perPage: Int = MAX_BULK_NUMBERS_PER_FETCH,
     page: Int = 1,
   ): IvasApiResult<List<IvasAssignedNumber>> =
     withContext(Dispatchers.IO) {
       val query = buildString {
-        append("per_page=").append(perPage.coerceIn(1, 100))
+        append("per_page=").append(perPage.coerceIn(1, MAX_BULK_NUMBERS_PER_FETCH))
         append("&page=").append(page.coerceAtLeast(1))
         if (!rangeName.isNullOrBlank()) {
           append("&range_name=").append(URLEncoder.encode(rangeName.trim(), "UTF-8"))
@@ -232,6 +232,8 @@ class IvasSmsApiClient(
 
   companion object {
     const val DEFAULT_BASE_URL = "https://www.ivasms.com/api/v1"
+
+    const val MAX_BULK_NUMBERS_PER_FETCH = 20
 
     fun utcDateOffsetDays(offsetDays: Int): String {
       val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)

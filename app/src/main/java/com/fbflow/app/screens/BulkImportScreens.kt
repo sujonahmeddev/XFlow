@@ -679,6 +679,9 @@ private fun IvasFetchNumbersButton() {
   val ivasManager = androidx.compose.runtime.remember(context) { com.fbflow.app.sms.IvasSmsManager.create(context) }
   var isLoading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
   var statusText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+  var fetchedNumbers by androidx.compose.runtime.remember {
+    androidx.compose.runtime.mutableStateOf<List<com.fbflow.app.sms.IvasAssignedNumber>>(emptyList())
+  }
 
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     OutlinedButton(
@@ -689,9 +692,11 @@ private fun IvasFetchNumbersButton() {
         scope.launch {
           when (val result = ivasManager.fetchNumbers(limit = com.fbflow.app.sms.IvasSmsApiClient.MAX_BULK_NUMBERS_PER_FETCH)) {
             is com.fbflow.app.sms.IvasApiResult.Success -> {
+              fetchedNumbers = result.data
               statusText = "Fetched ${result.data.size} number(s) from iVAS SMS (limit 20)."
             }
             is com.fbflow.app.sms.IvasApiResult.Error -> {
+              fetchedNumbers = emptyList()
               statusText = "iVAS error: ${result.message}"
             }
           }
@@ -714,6 +719,27 @@ private fun IvasFetchNumbersButton() {
         style = MaterialTheme.typography.bodySmall,
         color = SecondaryTextGray,
       )
+    }
+    if (fetchedNumbers.isNotEmpty()) {
+      Surface(
+        color = SurfaceDark,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, DividerSubtle),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          fetchedNumbers.forEach { item ->
+            Text(
+              text = "${item.number} (${item.rangeName})",
+              style = MaterialTheme.typography.bodySmall,
+              color = PrimaryTextWhite,
+            )
+          }
+        }
+      }
     }
   }
 }

@@ -54,7 +54,10 @@ import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Web
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,10 +66,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.fbflow.app.data.ClientProxyConfig
+import com.fbflow.app.data.ClientProxyStore
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -400,6 +410,9 @@ fun SettingsScreen(
           )
         }
 
+        // 7. GB Proxy (Per-Client Sticky Sessions & Auto Country)
+        ProxySettingsSection()
+
         Spacer(modifier = Modifier.height(12.dp))
       }
     }
@@ -693,5 +706,85 @@ private fun SettingsInfoBlock(
       style = MaterialTheme.typography.bodySmall,
       color = SecondaryTextGray,
     )
+  }
+}
+
+@Composable
+private fun ProxySettingsSection() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val proxyStore = remember(context) { ClientProxyStore(context) }
+  val savedConfig by proxyStore.configFlow.collectAsState(initial = ClientProxyConfig())
+
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  var rawInput by rememberSaveable { mutableStateOf("") }
+  var statusText by remember { mutableStateOf<String?>(null) }
+
+  ExpandableSettingsCategory(
+    icon = Icons.Outlined.PrivacyTip,
+    title = "GB Proxy (Auto Country)",
+    description =
+      if (savedConfig.isUsable) {
+        "Active: ${savedConfig.host}:${savedConfig.port}"
+      } else {
+        "Tap to configure per-client sticky proxy"
+      },
+    expanded = expanded,
+    onToggleExpand = { expanded = !expanded },
+    testTag = "settings_cat_proxy",
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      OutlinedTextField(
+        value = rawInput,
+        onValueChange = { rawInput = it },
+        label = { Text("host:port:user:pass") },
+        placeholder = { Text("gw.proxy.com:8000:user:pass") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Button(
+          onClick = {
+            val parsed = ClientProxyConfig.parse(rawInput, enabled = true)
+            if (parsed == null) {
+              statusText = "Invalid proxy format. Use host:port:user:pass"
+            } else {
+              scope.launch {
+                proxyStore.saveConfig(parsed)
+                statusText = "Saved! Country & session auto-assigned per client."
+              }
+            }
+          },
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("Save Proxy")
+        }
+        OutlinedButton(
+          onClick = {
+            scope.launch {
+              proxyStore.clear()
+              rawInput = ""
+              statusText = "Proxy cleared."
+            }
+          },
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("Clear")
+        }
+      }
+      if (!statusText.isNullOrBlank()) {
+        Text(
+          text = statusText.orEmpty(),
+          style = MaterialTheme.typography.bodySmall,
+          color = SecondaryTextGray,
+        )
+      }
+    }
   }
 }

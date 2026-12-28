@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FBFlow" parent="android:Theme.DeviceDefault.NoActionBar">
+    <style name="Theme.FBFlow" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">@color/fbflow_background</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/fbflow_header_background</item>
+        <item name="android:navigationBarColor">@color/fbflow_header_background</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

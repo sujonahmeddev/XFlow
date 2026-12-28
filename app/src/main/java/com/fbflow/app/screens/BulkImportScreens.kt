@@ -1,5 +1,7 @@
 package com.fbflow.app.screens
 
+import kotlinx.coroutines.launch
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -211,6 +213,8 @@ fun BulkImportScreen(
           Spacer(modifier = Modifier.size(8.dp))
           Text(stringResource(R.string.bulk_import_pick_button), style = MaterialTheme.typography.titleSmall, color = PrimaryTextWhite)
         }
+
+        IvasFetchNumbersButton()
 
         Surface(
           color = SurfaceDark,
@@ -665,5 +669,51 @@ internal fun SummaryBadge(
       maxLines = 1,
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
     )
+  }
+}
+
+@Composable
+private fun IvasFetchNumbersButton() {
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  val ivasManager = androidx.compose.runtime.remember(context) { com.fbflow.app.sms.IvasSmsManager.create(context) }
+  var isLoading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+  var statusText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    OutlinedButton(
+      onClick = {
+        if (isLoading) return@OutlinedButton
+        isLoading = true
+        statusText = "Fetching up to 20 numbers from iVAS SMS…"
+        scope.launch {
+          when (val result = ivasManager.fetchNumbers(limit = com.fbflow.app.sms.IvasSmsApiClient.MAX_BULK_NUMBERS_PER_FETCH)) {
+            is com.fbflow.app.sms.IvasApiResult.Success -> {
+              statusText = "Fetched ${result.data.size} number(s) from iVAS SMS (limit 20)."
+            }
+            is com.fbflow.app.sms.IvasApiResult.Error -> {
+              statusText = "iVAS error: ${result.message}"
+            }
+          }
+          isLoading = false
+        }
+      },
+      enabled = !isLoading,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth().height(50.dp).testTag("bulk_import_ivas_fetch_button"),
+    ) {
+      Text(
+        text = if (isLoading) "Fetching from iVAS…" else "Fetch Numbers from iVAS (Max 20)",
+        style = MaterialTheme.typography.titleSmall,
+        color = PrimaryTextWhite,
+      )
+    }
+    if (!statusText.isNullOrBlank()) {
+      Text(
+        text = statusText.orEmpty(),
+        style = MaterialTheme.typography.bodySmall,
+        color = SecondaryTextGray,
+      )
+    }
   }
 }

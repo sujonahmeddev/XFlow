@@ -20,13 +20,14 @@ object XWebViewProxyController {
   fun applyProxyForClient(
     config: ClientProxyConfig,
     clientKey: String,
+    phoneNumber: String? = null,
     onApplied: (Boolean) -> Unit = {},
   ) {
     if (!isSupported()) {
       onApplied(false)
       return
     }
-    val proxyUrl = config.proxyUrlForClient(clientKey)
+    val proxyUrl = config.proxyUrlForClient(clientKey, phoneNumber)
     if (proxyUrl.isNullOrBlank()) {
       clearProxy { onApplied(it) }
       return

@@ -25,22 +25,35 @@ data class ClientProxyConfig(
     get() = enabled && host.isNotBlank() && port in 1..65535
 
   /**
-   * Builds a per-client sticky proxy username using the standard rotating GB proxy convention
-   * (`{baseUser}-session-{sanitizedClientKey}`) so each Bulk/Single client gets an isolated IP.
+   * Builds a per-client sticky proxy username using the standard rotating GB proxy convention:
+   * `{baseUser}-country-{iso}-session-{sanitizedClientKey}` (when [phoneNumber] resolves to a
+   * country ISO via [InternationalPhoneNormalizer]).
    */
-  fun usernameForClient(clientKey: String): String {
+  fun usernameForClient(clientKey: String, phoneNumber: String? = null): String {
+    if (username.isBlank()) return username
+    val parts = mutableListOf(username)
+    val countryIso =
+      phoneNumber
+        ?.takeIf { it.isNotBlank() }
+        ?.let { InternationalPhoneNormalizer.parse(it).countryIso.lowercase() }
+        ?.takeIf { it.length == 2 }
+    if (countryIso != null) {
+      parts.add("country-$countryIso")
+    }
     val cleanKey = clientKey.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24)
-    if (username.isBlank() || cleanKey.isBlank()) return username
-    return "$username-session-$cleanKey"
+    if (cleanKey.isNotBlank()) {
+      parts.add("session-$cleanKey")
+    }
+    return parts.joinToString("-")
   }
 
   /**
-   * Returns a formatted HTTP proxy URL (`http://user:pass@host:port`) isolated for [clientKey],
-   * or `null` when proxy is disabled or misconfigured.
+   * Returns a formatted HTTP proxy URL (`http://user:pass@host:port`) isolated for [clientKey]
+   * and auto-targeted to [phoneNumber]'s country ISO, or `null` when proxy is disabled.
    */
-  fun proxyUrlForClient(clientKey: String): String? {
+  fun proxyUrlForClient(clientKey: String, phoneNumber: String? = null): String? {
     if (!isUsable) return null
-    val resolvedUser = usernameForClient(clientKey)
+    val resolvedUser = usernameForClient(clientKey, phoneNumber)
     val auth =
       when {
         resolvedUser.isNotBlank() && password.isNotBlank() -> "$resolvedUser:$password@"
